@@ -7,6 +7,8 @@ package reliability
 import (
 	"sync"
 	"time"
+
+	"github.com/ORBTR/aether/metrics"
 )
 
 // StreamObserveMetrics holds per-stream observation metrics.
@@ -47,7 +49,9 @@ type ObserveEngine struct {
 	reorderCount    int64
 	maxReorderDist  int
 
-	jitterUs int64 // RFC 3550 exponential moving average
+	// jitter is RFC 3550's inter-arrival jitter in µs: it moves a
+	// sixteenth of the way to each new variation.
+	jitter metrics.EWMA
 
 	prevInterarrivalUs   int64 // previous inter-arrival spacing (µs) for jitter variation
 	havePrevInterarrival bool
@@ -60,7 +64,7 @@ type ObserveEngine struct {
 // expectedSeq starts at 0 because Aether stream sequence numbers start at 0;
 // seeding it to 1 counted every stream's first frame (seq 0) as a reorder.
 func NewObserveEngine() *ObserveEngine {
-	return &ObserveEngine{expectedSeq: 0}
+	return &ObserveEngine{expectedSeq: 0, jitter: metrics.NewEWMA(1.0/16, metrics.FromValue, 0)}
 }
 
 // RecordReceive records a received data frame.
@@ -115,7 +119,7 @@ func (o *ObserveEngine) RecordReceive(seqNo uint32, size int, arrivalTime time.T
 			if d < 0 {
 				d = -d
 			}
-			o.jitterUs += (d - o.jitterUs) / 16
+			o.jitter.Observe(float64(d))
 		}
 		o.prevInterarrivalUs = diff
 		o.havePrevInterarrival = true
@@ -148,7 +152,7 @@ func (o *ObserveEngine) Metrics() StreamObserveMetrics {
 		ReorderCount:         o.reorderCount,
 		MaxReorderDistance:   o.maxReorderDist,
 		LossEstimatePermille: lossPermille,
-		JitterUs:             o.jitterUs,
+		JitterUs:             int64(o.jitter.Value()),
 	}
 }
 
@@ -164,7 +168,7 @@ func (o *ObserveEngine) Reset() {
 	o.gapCount = 0
 	o.reorderCount = 0
 	o.maxReorderDist = 0
-	o.jitterUs = 0
+	o.jitter.Reset(0)
 	o.lossWindowReceived = 0
 	o.lossWindowExpected = 0
 }

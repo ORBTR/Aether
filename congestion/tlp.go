@@ -8,6 +8,8 @@ package congestion
 import (
 	"sync"
 	"time"
+
+	"github.com/ORBTR/aether/metrics"
 )
 
 // TLP (Tail Loss Probe) per RFC 8985 §7.
@@ -75,8 +77,10 @@ type TLP struct {
 	//      when the peer didn't advertise (a NodeInfo without the field,
 	//      the minimal encoding an over-conn substrate sends).
 	//   3. UpdateMaxAckDelay's EWMA tracks the value from inbound
-	//      CompositeACK AckDelay fields once data flow is established.
-	maxAckDelay time.Duration
+	//      CompositeACK AckDelay fields once data flow is established,
+	//      rising by a quarter and falling by a sixteenth of the gap.
+	// It holds nanoseconds.
+	maxAckDelay metrics.EWMA
 }
 
 const (
@@ -109,7 +113,7 @@ const (
 func NewTLP(initialSRTT time.Duration) *TLP {
 	return &TLP{
 		srtt:        initialSRTT,
-		maxAckDelay: tlpDefaultMaxAckDelay,
+		maxAckDelay: metrics.NewAsymmetricEWMA(0.25, 1.0/16, metrics.FromValue, float64(tlpDefaultMaxAckDelay)),
 	}
 }
 
@@ -125,7 +129,7 @@ func (t *TLP) computePTO() time.Duration {
 	if t.srtt > tlpPTOCeiling {
 		return tlpPTOCeiling
 	}
-	pto := tlpPTOMultiplier*t.srtt + t.maxAckDelay
+	pto := tlpPTOMultiplier*t.srtt + time.Duration(t.maxAckDelay.Value())
 	if pto < 0 || pto > tlpPTOCeiling {
 		return tlpPTOCeiling
 	}
@@ -172,7 +176,7 @@ func (t *TLP) SetMaxAckDelay(d time.Duration) {
 		d = tlpPTOCeiling
 	}
 	t.mu.Lock()
-	t.maxAckDelay = d
+	t.maxAckDelay.Reset(float64(d))
 	t.mu.Unlock()
 }
 
@@ -205,13 +209,7 @@ func (t *TLP) UpdateMaxAckDelay(ackDelay time.Duration) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if ackDelay > t.maxAckDelay {
-		// Rising: alpha = 1/4
-		t.maxAckDelay += (ackDelay - t.maxAckDelay) / 4
-	} else {
-		// Falling: alpha = 1/16 (decay slowly)
-		t.maxAckDelay -= (t.maxAckDelay - ackDelay) / 16
-	}
+	t.maxAckDelay.Observe(float64(ackDelay))
 }
 
 // Arm schedules a TLP for `inFlightSince + PTO`. Called by the adapter

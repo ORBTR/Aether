@@ -4,6 +4,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/ORBTR/aether/metrics"
 )
 
 // Inputs is the snapshot of measurements used to compute a Score for one
@@ -224,14 +226,14 @@ type Tracker struct {
 
 type trackerEntry struct {
 	mu                     sync.Mutex
-	baselineRTT            time.Duration // EMA of session SRTT
+	baselineRTT            metrics.EWMA // session SRTT in ns: the first sample, then a twentieth of each gap
 	lastBytesRecv          uint64
 	lastBytesAt            time.Time
 	bytesPerSec            float64
 	consecutiveFailures    atomic.Int64 // session-level close-with-error count
-	reliabilityEMA         float64      // EMA of (1 if clean close, 0 if error)
+	reliabilityEMA         metrics.EWMA // of 1 per clean close and 0 per error, from 1, a tenth of each gap
 	stabilityEMA           float64      // 1 - stabilitySmoothedDelta — exposed via Stability()
-	stabilitySmoothedDelta float64      // EMA of |Δscore| (lower = more stable)
+	stabilitySmoothedDelta metrics.EWMA // of |Δscore| from 0, a fifth of each gap (lower = more stable)
 	lastScore              float64
 
 	// Dial-level state. Tracked separately from session-level
@@ -338,8 +340,10 @@ func (t *Tracker) entry(key string) *trackerEntry {
 		return v.(*trackerEntry)
 	}
 	e := &trackerEntry{
-		reliabilityEMA: 1.0, // start optimistic; failures will drag down
-		stabilityEMA:   1.0, // ditto
+		baselineRTT:            metrics.NewEWMA(0.05, metrics.FromFirstSample, 0),
+		reliabilityEMA:         metrics.NewEWMA(0.1, metrics.FromValue, 1.0), // start optimistic; failures will drag down
+		stabilityEMA:           1.0,                                          // ditto
+		stabilitySmoothedDelta: metrics.NewEWMA(0.2, metrics.FromValue, 0),
 	}
 	v, _ := t.entries.LoadOrStore(key, e)
 	return v.(*trackerEntry)
@@ -355,15 +359,9 @@ func (t *Tracker) UpdateRTT(key string, srtt time.Duration) {
 	e := t.entry(key)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.baselineRTT == 0 {
-		e.baselineRTT = srtt
-		return
-	}
-	// EMA with α = 0.05 — slow window so single spikes don't move
-	// the baseline. About 60 samples worth of memory.
-	e.baselineRTT = time.Duration(
-		0.05*float64(srtt) + 0.95*float64(e.baselineRTT),
-	)
+	// The first sample is the baseline; then α = 0.05, a slow window so
+	// single spikes don't move it. About 60 samples worth of memory.
+	e.baselineRTT.Observe(float64(srtt))
 }
 
 // BaselineRTT returns the current baseline for a key, or 0 if no data.
@@ -375,7 +373,7 @@ func (t *Tracker) BaselineRTT(key string) time.Duration {
 	e := v.(*trackerEntry)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.baselineRTT
+	return time.Duration(e.baselineRTT.Value())
 }
 
 // decayConsecutiveFailuresLocked applies time-based decay to the
@@ -511,7 +509,7 @@ func (t *Tracker) RecordCloseReason(key string, reason CloseReason) {
 	case CloseClean:
 		e.consecutiveFailures.Store(0)
 		e.mu.Lock()
-		e.reliabilityEMA = 0.1*1.0 + 0.9*e.reliabilityEMA
+		e.reliabilityEMA.Observe(1)
 		e.mu.Unlock()
 	case CloseRaceLoser:
 		// Neither signal — race-loser closes are routing churn,
@@ -520,7 +518,7 @@ func (t *Tracker) RecordCloseReason(key string, reason CloseReason) {
 	case CloseTransportError:
 		e.consecutiveFailures.Add(1)
 		e.mu.Lock()
-		e.reliabilityEMA = 0.1*0.0 + 0.9*e.reliabilityEMA
+		e.reliabilityEMA.Observe(0)
 		e.mu.Unlock()
 	}
 }
@@ -556,7 +554,7 @@ func (t *Tracker) Reliability(key string) float64 {
 	e := v.(*trackerEntry)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.reliabilityEMA
+	return e.reliabilityEMA.Value()
 }
 
 // PeerReliability returns the minimum reliability EMA across every
@@ -576,7 +574,7 @@ func (t *Tracker) PeerReliability(peerID string) float64 {
 		}
 		e := v.(*trackerEntry)
 		e.mu.Lock()
-		r := e.reliabilityEMA
+		r := e.reliabilityEMA.Value()
 		e.mu.Unlock()
 		if !found || r < worst {
 			worst = r
@@ -606,8 +604,7 @@ func (t *Tracker) RecordScore(key string, score float64) {
 		}
 		// Smooth |delta| with α=0.2. stabilitySmoothedDelta starts at 0
 		// (max stability) so first samples bias toward "stable".
-		e.stabilitySmoothedDelta = 0.2*delta + 0.8*e.stabilitySmoothedDelta
-		e.stabilityEMA = clamp01(1 - e.stabilitySmoothedDelta)
+		e.stabilityEMA = clamp01(1 - e.stabilitySmoothedDelta.Observe(delta))
 	}
 	e.lastScore = score
 }

@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ORBTR/aether/metrics"
 	"github.com/ORBTR/aether/rtt"
 )
 
@@ -41,8 +42,8 @@ type Monitor struct {
 	// answered a later one (RecordKeepaliveAnswer); instability is the smoothed jump
 	// between consecutive pong samples as a fraction of SRTT (RecordPongRecv). Both
 	// are read by aether.KeepalivePlanFor into quality.KeepaliveInputs.
-	probeLoss   float64
-	instability float64
+	probeLoss   metrics.EWMA
+	instability metrics.EWMA
 	samples     uint64 // pong samples RecordPongRecv has taken, for instability's first pair
 	// pingsRecv counts the PINGs the peer sent that this side answered
 	// (RecordPingRecv); PingsReceived reads it.
@@ -67,6 +68,8 @@ func NewMonitor(emaAlpha float64) *Monitor {
 		lastActivity: now,
 		lastPongRecv: now,
 		rttEst:       rtt.New(estOpts),
+		probeLoss:    metrics.NewEWMA(probeEWMAGain, metrics.FromValue, 0),
+		instability:  metrics.NewEWMA(probeEWMAGain, metrics.FromValue, 0),
 	}
 }
 
@@ -113,7 +116,7 @@ func (m *Monitor) RecordPongRecv(seq uint32, sentAt time.Time) {
 			if jump > 1 {
 				jump = 1
 			}
-			m.instability += probeEWMAGain * (jump - m.instability)
+			m.instability.Observe(jump)
 		}
 		m.samples++
 		m.lastRTT = sample
@@ -169,9 +172,9 @@ func (m *Monitor) IncrementMissedPings() int {
 func (m *Monitor) RecordKeepaliveAnswer(unanswered int) {
 	m.mu.Lock()
 	for i := 0; i < unanswered; i++ {
-		m.probeLoss += probeEWMAGain * (1 - m.probeLoss)
+		m.probeLoss.Observe(1)
 	}
-	m.probeLoss -= probeEWMAGain * m.probeLoss
+	m.probeLoss.Observe(0)
 	m.mu.Unlock()
 }
 
@@ -180,7 +183,7 @@ func (m *Monitor) RecordKeepaliveAnswer(unanswered int) {
 func (m *Monitor) ProbeLoss() float64 {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.probeLoss
+	return m.probeLoss.Value()
 }
 
 // Instability is one minus the path's stability: the smoothed jump between consecutive
@@ -188,7 +191,7 @@ func (m *Monitor) ProbeLoss() float64 {
 func (m *Monitor) Instability() float64 {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.instability
+	return m.instability.Value()
 }
 
 // --- Read-only accessors (implement aether.HealthReporter) ---

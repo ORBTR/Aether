@@ -3,18 +3,17 @@
  * Queries: licensing@orbtr.com.au
  */
 
-// Package metrics holds tiny, allocation-free sample histograms used by
-// the aether session for observability instrumentation.
+// Package metrics holds aether's measurement primitives: the tiny,
+// allocation-free sample histograms the session records for observability,
+// and EWMA, the exponentially weighted moving average every smoothed signal
+// outside the RFC 6298 estimator in aether/rtt is kept with.
 //
-// All types in this package follow the same pattern: a fixed-capacity
-// ring buffer recording recent samples under a single mutex, with
-// percentile readouts computed lazily at Snapshot/Percentile time by
-// copying-and-sorting the buffer. Per-Record cost is O(1) and
-// allocation-free; percentile reads are O(N log N) at N ≤ 256 (~few µs).
-//
-// Mirrors the histogram pattern in aether/rtt.Estimator without the
-// EMA / RTO machinery — these are pure distribution histograms, not
-// signal estimators.
+// The histogram types follow one pattern: a fixed-capacity ring buffer
+// recording recent samples under a single mutex, with percentile readouts
+// computed lazily at Snapshot/Percentile time by copying-and-sorting the
+// buffer. Per-Record cost is O(1) and allocation-free; percentile reads are
+// O(N log N) at N ≤ 256 (~few µs). They are distributions, not estimators;
+// EWMA is the estimator.
 package metrics
 
 import (
