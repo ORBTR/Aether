@@ -1,6 +1,7 @@
 # Aether — Wire Protocol Release
-# Triggered on version tags (v*). Runs quality checks, builds WASM verification,
-# and creates a GitHub Release with wasm_exec.js artifact.
+# Runs on version tags (v*), and by dispatch on a branch: quality checks and the
+# WASM build run either way; only a version tag creates the GitHub Release with
+# the wasm_exec.js artifact.
 
 name: Release
 
@@ -8,6 +9,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch: {}
 
 permissions:
   contents: write
@@ -60,6 +62,7 @@ jobs:
 
   release:
     needs: [quality, wasm-verify]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
