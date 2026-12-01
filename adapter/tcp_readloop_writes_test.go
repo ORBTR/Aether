@@ -119,11 +119,14 @@ func TestTCPSession_APingReturnsUnderItsContextOnAConnThatTakesNothing(t *testin
 // TestTCPSession_MutualResetsUnderBulkKeepBothSessionsLive: both ends of a TCP-family
 // session open, fill and reset their own streams in a loop while every stream carries
 // bulk traffic both ways, each RESET answered by an acknowledgment. Over net.Pipe,
-// which buffers nothing, and over a loopback with 8 KiB socket buffers, the sessions
-// keep delivering, a Ping on each answers within its 5 s context, and every sender
-// and reader returns once the run stops.
+// which buffers nothing, and over a loopback whose 64 KiB socket buffers are smaller
+// than one 128 KiB message, so writes wait on the peer's reads, the sessions keep
+// delivering, a Ping on each answers within its 5 s context, and every sender and
+// reader returns once the run stops. The buffers are no smaller because Linux's
+// loopback with 8 KiB buffers moves about 100 KiB a second, with single writes
+// stalled for seconds, which the 5 s Ping would measure in place of the sessions.
 func TestTCPSession_MutualResetsUnderBulkKeepBothSessionsLive(t *testing.T) {
-	for _, kind := range []string{"pipe", "loopback-8KiB"} {
+	for _, kind := range []string{"pipe", "loopback-64KiB"} {
 		t.Run(kind, func(t *testing.T) {
 			var client, server *TCPSession
 			payload := make([]byte, 16*1024)
@@ -133,8 +136,8 @@ func TestTCPSession_MutualResetsUnderBulkKeepBothSessionsLive(t *testing.T) {
 				c, s := loopbackPair(t)
 				for _, conn := range []net.Conn{c, s} {
 					tc := conn.(*net.TCPConn)
-					_ = tc.SetReadBuffer(8 * 1024)
-					_ = tc.SetWriteBuffer(8 * 1024)
+					_ = tc.SetReadBuffer(64 * 1024)
+					_ = tc.SetWriteBuffer(64 * 1024)
 				}
 				client = NewTCPSession(c, "vl1_mutual_client", "vl1_mutual_server", aether.ProtoTCP, aether.DefaultSessionOptions())
 				server = NewTCPSession(s, "vl1_mutual_server", "vl1_mutual_client", aether.ProtoTCP, aether.DefaultSessionOptions())
