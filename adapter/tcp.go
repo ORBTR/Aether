@@ -92,6 +92,14 @@ type TCPSession struct {
 	// the readLoop waits for room on a full queue, which a peer reaches only by sending
 	// more frames to answer than that while it reads nothing.
 	control chan controlWrite
+	// batchBytes bounds the payload bytes writeScheduled coalesces into one batch: the
+	// transport class's frame size (aether.DefaultsForClass of the session's protocol).
+	// The writeLoop holds the write turn for a whole batch, and the peer's
+	// ReadNextFrame hands on none of a batch's frames before it has read them all, so
+	// on a conn that drains slowly an unbounded batch holds this side's Ping and
+	// control frames, and the peer's delivery and its sight of any inbound activity,
+	// for the batch's whole length.
+	batchBytes int
 	// afterDequeue is a test seam, nil outside tests: the writeLoop calls it with each
 	// frame it has taken from the scheduler, holding the write turn, before it writes
 	// the frame, so a test can race a direct write against a frame already taken.
@@ -543,6 +551,7 @@ func newTCPSession(conn net.Conn, localNodeID, remoteNodeID aether.NodeID, proto
 		streams:      make(map[uint64]*tcpStream),
 		sched:        scheduler.NewScheduler(),
 		writeTurn:    make(chan struct{}, 1),
+		batchBytes:   aether.DefaultsForClass(aether.TransportClassForProtocol(proto)).MaxFrameSize,
 		txCompressor: aether.NewCompressor(), // encode-side state
 		rxCompressor: aether.NewCompressor(), // decode-side state
 		tickStop:     make(chan struct{}),
@@ -1552,7 +1561,8 @@ func (s *TCPSession) writeScheduled() bool {
 		(*hook)(frame)
 	}
 
-	// Check for batch opportunity — coalesce up to 16 queued frames.
+	// Check for batch opportunity — coalesce up to 16 queued frames whose
+	// payloads together stay within batchBytes (coalesce).
 	// Skip batching when the head frame is stream-0 (gossip): gossip
 	// frames are already ~64KB max-size chunks, so batching gains
 	// nothing in compression but extends the write turn and HoL-
@@ -1564,45 +1574,70 @@ func (s *TCPSession) writeScheduled() bool {
 	// release.
 	// A batch is itself a short form (0x85), so only a session whose
 	// grammar has the short forms coalesces.
+	// writes holds what this turn puts on the conn, in order: each entry a batch of
+	// two or more frames, or one frame written on its own.
+	writes := [][]*aether.Frame{{frame}}
 	if s.opts.HeaderComp && s.txCompressor.ShortForms() && frame.StreamID != 0 && s.sched.Len() > 0 {
-		batch := []*aether.Frame{frame}
-		for s.sched.Len() > 0 && len(batch) < 16 {
-			next, _ := s.sched.Dequeue()
-			if next == nil {
-				break
-			}
-			batch = append(batch, next)
+		batch, beyond := s.coalesce(frame)
+		writes[0] = batch
+		if beyond != nil {
+			writes = append(writes, []*aether.Frame{beyond})
 		}
-		if len(batch) > 1 {
-			_, err := s.txCompressor.EncodeBatch(s.out, batch) // encode-side state
-			s.releaseWriteTurn()
-			if err != nil {
-				dbgTCP.Printf("writeLoop: batch err=%v count=%d", err, len(batch))
-				s.failWrite(err)
-				return false
-			}
-			for _, written := range batch {
-				s.frameWritten(written)
-			}
-			return true
-		}
-		// Only 1 frame — fall through to single write
-		frame = batch[0]
 	}
 
-	if s.opts.FrameLogging || frame.StreamID == 0 {
-		dbgTCP.Printf("writeLoop: TX stream=%d type=%d seq=%d len=%d",
-			frame.StreamID, frame.Type, frame.SeqNo, frame.Length)
+	var err error
+	for _, w := range writes {
+		if len(w) > 1 {
+			if _, err = s.txCompressor.EncodeBatch(s.out, w); err != nil { // encode-side state
+				dbgTCP.Printf("writeLoop: batch err=%v count=%d", err, len(w))
+				break
+			}
+			continue
+		}
+		f := w[0]
+		if s.opts.FrameLogging || f.StreamID == 0 {
+			dbgTCP.Printf("writeLoop: TX stream=%d type=%d seq=%d len=%d",
+				f.StreamID, f.Type, f.SeqNo, f.Length)
+		}
+		if err = s.encodeFrameLocked(f); err != nil {
+			dbgTCP.Printf("writeLoop: writeFrame err=%v stream=%d", err, f.StreamID)
+			break
+		}
 	}
-	err := s.encodeFrameLocked(frame)
 	s.releaseWriteTurn()
 	if err != nil {
-		dbgTCP.Printf("writeLoop: writeFrame err=%v stream=%d", err, frame.StreamID)
 		s.failWrite(err)
 		return false
 	}
-	s.frameWritten(frame)
+	for _, w := range writes {
+		for _, written := range w {
+			s.frameWritten(written)
+		}
+	}
 	return true
+}
+
+// coalesce takes from the scheduler the frames that join head in one batch: up to 16
+// in all, while their payloads together stay within batchBytes. A frame it takes that
+// would carry the batch past batchBytes comes back apart as beyond, for writeScheduled
+// to write on its own right after the batch under the same write turn, since a frame
+// taken from the scheduler is on the conn before the turn is given up (writeLoop's
+// order). A turn therefore holds the conn for at most batchBytes and one frame more.
+func (s *TCPSession) coalesce(head *aether.Frame) (batch []*aether.Frame, beyond *aether.Frame) {
+	batch = []*aether.Frame{head}
+	size := len(head.Payload)
+	for size < s.batchBytes && len(batch) < 16 && s.sched.Len() > 0 {
+		next, _ := s.sched.Dequeue()
+		if next == nil {
+			break
+		}
+		if size+len(next.Payload) > s.batchBytes {
+			return batch, next
+		}
+		batch = append(batch, next)
+		size += len(next.Payload)
+	}
+	return batch, nil
 }
 
 // queueControl hands frame to the writeLoop through the control queue and returns at
