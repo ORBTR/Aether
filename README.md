@@ -199,7 +199,6 @@ layout := aether.StreamLayout{
 | `migration/` | HMAC-validated connection migration tokens |
 | `multipath/` | Active/standby failover, redundant REALTIME, weighted load balance |
 | `resume/` | 0-RTT session resume tokens with forward-secret key derivation |
-| `discovery/` | Chained peer discovery: mDNS → DNS SRV → static seeds |
 | `health/` | EMA-smoothed RTT monitoring, liveness detection |
 | `grpc/` | gRPC transport adapter |
 | `quic/` | QUIC transport adapter |
@@ -233,7 +232,7 @@ Importers in the ORBTR estate:
 - `github.com/bbmumford/loom` (`node`, `directory`, `grade`, `pkg/dispatch`,
   `core/transport/manager`, `core/streams`, `core/directory/gossip` and
   others): the platform mesh runs on aether sessions.
-- `github.com/bbmumford/minerva` (`sdk`, `discovery`, `relay`, `wasm/cmd`),
+- `github.com/bbmumford/minerva` (`sdk`, `relay`, `wasm/cmd`),
   `github.com/bbmumford/mercury/runtime/mesh`, `github.com/bbmumford/reach`
   (`NewNodeID`) and `github.com/bbmumford/atlas`.
 - `github.com/ORBTR/Library/endpoint`, `mesh/wire` and

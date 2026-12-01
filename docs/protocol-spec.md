@@ -1552,18 +1552,10 @@ Implementation: `adaptive.go:AdaptiveController`
 
 ## 33. mDNS Discovery
 
-Peers on the local network are discovered via mDNS using the service type:
-
-```
-_hstles-mesh._tcp.local.
-```
-
-mDNS announcements carry:
-- **NodeID:** Mesh node identifier
-- **Addresses:** Transport addresses (host:port)
-- **Signature:** Ed25519 signature over `"MDNS:v1:<nodeID>:<addrs>"` to prevent announcement spoofing
-
-Implementation: `discovery/mdns.go` — `MDNSServiceType = "_hstles-mesh._tcp.local."`
+aether does not discover peers. Finding a peer's candidate addresses (signed
+mDNS announcements on the local network, DNS SRV records, configured seeds) is
+the job of the `discovery` package of `github.com/bbmumford/reach`; an address
+found there is dialed over aether, whose handshake authenticates the peer.
 
 ---
 
