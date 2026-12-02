@@ -1,0 +1,26 @@
+# Changelog
+
+## [0.1.0](https://github.com/ORBTR/Aether/compare/v0.0.118...v0.1.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* the package github.com/ORBTR/aether/discovery no longer exists; github.com/bbmumford/reach/discovery provides DNSSRVDiscoverer, BrowserDNSDiscoverer, MDNSDiscoverer and MultiDiscoverer.
+* rpc/client (Client, NewClient, RPCResponse) is removed.
+
+### Features
+
+* the rpc/client package is removed ([8705ea8](https://github.com/ORBTR/Aether/commit/8705ea8a9e9ac8fb21d7d55393e215d7190d20c4))
+
+
+### Bug Fixes
+
+* a TCP session's write batch carries at most the transport class's frame size, so a Ping never waits behind a whole queue ([34651f5](https://github.com/ORBTR/Aether/commit/34651f50be480aac2590e9f0b89cff0a52022d56))
+* aether requires golang.org/x/net v0.60.0, google.golang.org/grpc v1.83.2 and github.com/pion/stun/v3, so no dependency version on its call paths carries a known vulnerability (pion/stun v0.6.1 brought pion/dtls/v2, which has no fixed release) ([99b1a7c](https://github.com/ORBTR/Aether/commit/99b1a7cf2f3c7ae5c49eb1587cd52d0a24d04783))
+* dropped errors are handled or discarded where the code says why, and the tests check every error ([d08c3b3](https://github.com/ORBTR/Aether/commit/d08c3b3071b749bda4155bd68c6070e60b1a84c8))
+* the js/wasm build finds closeAbandoned, which lives beside noiseConn in a file every build carries ([0fc5ae2](https://github.com/ORBTR/Aether/commit/0fc5ae20d2afc3fb16c5c8ff1a96491eef6e317e))
+
+
+### Code Refactoring
+
+* the discovery package is removed, since peer discovery lives in reach's discovery package ([3c34f0f](https://github.com/ORBTR/Aether/commit/3c34f0fe137a0420a0bbb21e1ec06f6b2de30f9d))
