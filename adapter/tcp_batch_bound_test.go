@@ -24,7 +24,7 @@ import (
 func shortFormPeer(t *testing.T, wrap func(net.Conn) net.Conn) *liteRawPeer {
 	t.Helper()
 	c, s := net.Pipe()
-	var conn net.Conn = c
+	conn := c
 	if wrap != nil {
 		conn = wrap(c)
 	}
