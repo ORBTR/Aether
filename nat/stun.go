@@ -14,7 +14,7 @@ import (
 	"time"
 
 	aether "github.com/ORBTR/aether"
-	"github.com/pion/stun"
+	"github.com/pion/stun/v3"
 )
 
 // Type definitions (aether.NATType, aether.ReflexiveAddress, aether.STUNConfig, DefaultSTUNConfig) are in parent package transport

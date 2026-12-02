@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	aether "github.com/ORBTR/aether"
-	"github.com/pion/stun"
+	"github.com/pion/stun/v3"
 )
 
 // TestSTUNClient_RegisteredForTheSeam: linking this package registers its client,

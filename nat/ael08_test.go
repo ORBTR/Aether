@@ -12,7 +12,7 @@ import (
 	"time"
 
 	aether "github.com/ORBTR/aether"
-	"github.com/pion/stun"
+	"github.com/pion/stun/v3"
 )
 
 // ael08RogueResponder starts a UDP listener on loopback that reads a single
