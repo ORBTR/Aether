@@ -47,9 +47,6 @@ func TestNewMonitorInitialState(t *testing.T) {
 	if got := m.SRTT(); got != 0 {
 		t.Errorf("SRTT pre-sample: got %v want 0", got)
 	}
-	if got := m.AvgRTT(); got != 0 {
-		t.Errorf("AvgRTT pre-sample: got %v want 0", got)
-	}
 	if got := m.RTTVar(); got != 0 {
 		t.Errorf("RTTVar pre-sample: got %v want 0", got)
 	}
@@ -288,23 +285,5 @@ func TestMarkClosedIsIdempotent(t *testing.T) {
 	m.MarkClosed() // second call must not flip it back
 	if !m.IsClosed() {
 		t.Error("IsClosed false after second MarkClosed")
-	}
-}
-
-// TestAvgRTTEqualsSRTT guards the documented equivalence of the two
-// backwards-compatible accessor names across the sample stream.
-func TestAvgRTTEqualsSRTT(t *testing.T) {
-	m := NewMonitor(0)
-	if m.AvgRTT() != m.SRTT() {
-		t.Errorf("AvgRTT/SRTT diverge pre-sample: %v vs %v", m.AvgRTT(), m.SRTT())
-	}
-	for seq := uint32(1); seq <= 5; seq++ {
-		doPingPong(m, seq, time.Duration(seq)*20*time.Millisecond)
-		if a, s := m.AvgRTT(), m.SRTT(); a != s {
-			t.Errorf("AvgRTT %v != SRTT %v after sample %d", a, s, seq)
-		}
-	}
-	if got := m.SampleCount(); got != 5 {
-		t.Errorf("SampleCount: got %d want 5", got)
 	}
 }

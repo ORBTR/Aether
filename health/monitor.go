@@ -203,9 +203,8 @@ func (m *Monitor) LastActivity() time.Time {
 	return m.lastActivity
 }
 
-// RTT returns the last measured RTT sample and the SRTT (smoothed
-// EMA-style mean per RFC 6298). Backwards-compatible signature; "avg"
-// is sourced from the underlying rtt.Estimator's SRTT.
+// RTT returns the last measured RTT sample and the SRTT (the RFC 6298
+// smoothed mean, from the underlying rtt.Estimator).
 func (m *Monitor) RTT() (last, avg time.Duration) {
 	m.mu.RLock()
 	last = m.lastRTT
@@ -234,13 +233,8 @@ func (m *Monitor) LastPongReceived() time.Time {
 	return m.lastPongRecv
 }
 
-// AvgRTT returns the SRTT (RFC 6298 smoothed mean of ping RTT samples).
-// Backwards-compatible name; identical to SRTT().
-func (m *Monitor) AvgRTT() time.Duration { return m.rttEst.SRTT() }
-
-// SRTT returns the smoothed round-trip time (RFC 6298). Equivalent to
-// AvgRTT — provided for naming parity with rtt.Estimator and the
-// reliability layer.
+// SRTT returns the smoothed round-trip time (RFC 6298) of the ping RTT
+// samples.
 func (m *Monitor) SRTT() time.Duration { return m.rttEst.SRTT() }
 
 // SampleCount returns the number of pong samples the estimator has

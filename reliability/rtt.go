@@ -63,13 +63,7 @@ func (e *RTTEstimator) RTO() time.Duration { return e.e.RTO() }
 // SRTT returns the smoothed round-trip time.
 func (e *RTTEstimator) SRTT() time.Duration { return e.e.SRTT() }
 
-// rttVar returns the RTT variance. Package-private — exposed via
-// RTTVar() in the new API; kept lowercase for backwards compatibility
-// with existing reliability tests that consult this value.
-func (e *RTTEstimator) rttVar() time.Duration { return e.e.RTTVar() }
-
-// RTTVar returns the smoothed RTT mean deviation (RFC 6298). Public
-// counterpart to rttVar() — preferred for new callers.
+// RTTVar returns the smoothed RTT mean deviation (RFC 6298).
 func (e *RTTEstimator) RTTVar() time.Duration { return e.e.RTTVar() }
 
 // BackoffRTO doubles the current RTO (exponential backoff on retransmit timeout).

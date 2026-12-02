@@ -24,8 +24,8 @@ func TestRTTEstimator_FirstSample(t *testing.T) {
 	if e.SRTT() != 100*time.Millisecond {
 		t.Errorf("SRTT: got %v, want 100ms", e.SRTT())
 	}
-	if e.rttVar() != 50*time.Millisecond {
-		t.Errorf("RTTVar: got %v, want 50ms", e.rttVar())
+	if e.RTTVar() != 50*time.Millisecond {
+		t.Errorf("RTTVar: got %v, want 50ms", e.RTTVar())
 	}
 	// RTO = SRTT + max(G, 4*RTTVAR) = 100 + max(1, 200) = 300ms
 	if e.RTO() != 300*time.Millisecond {
@@ -48,7 +48,7 @@ func TestRTTEstimator_ConvergesToStable(t *testing.T) {
 	}
 
 	// RTTVAR should be small (stable RTT = low variance)
-	rttvar := e.rttVar()
+	rttvar := e.RTTVar()
 	if rttvar > 10*time.Millisecond {
 		t.Errorf("rttVar should be small for stable RTT, got %v", rttvar)
 	}
@@ -112,8 +112,8 @@ func TestRTTEstimator_JitterResponse(t *testing.T) {
 	}
 
 	// RTTVAR should be significant (high jitter)
-	if e.rttVar() < 5*time.Millisecond {
-		t.Errorf("rttVar should be significant with jitter, got %v", e.rttVar())
+	if e.RTTVar() < 5*time.Millisecond {
+		t.Errorf("RTTVar should be significant with jitter, got %v", e.RTTVar())
 	}
 }
 

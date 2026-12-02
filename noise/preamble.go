@@ -27,8 +27,8 @@ import (
 // The standard CRC32 fingerprint + Noise msg1 follow after the preamble.
 //
 // Detection: if the first two bytes equal PreambleMagic, a preamble is present.
-// Otherwise the packet starts with a raw CRC32 fingerprint (dedicated transport,
-// backward-compatible).
+// Otherwise the packet starts with a raw CRC32 fingerprint (a dedicated transport,
+// whose listener serves one scope).
 //
 // Security note: the preamble is unencrypted (it's pre-handshake) but only
 // carries the scope identifier — the PSK is never transmitted. A mismatch
