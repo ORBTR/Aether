@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/ORBTR/Aether/compare/v0.1.0...v0.2.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* DefaultsForClass, TransportClassForProtocol and adapter.MaxAppMessageBudget each also return an error.
+* health.Monitor.AvgRTT, a second name for SRTT, is removed
+
+### Bug Fixes
+
+* an unknown transport class or protocol is refused instead of given ClassSTREAM's frame ([e718d7c](https://github.com/ORBTR/Aether/commit/e718d7c61ceb4f23f5e79eabbc69332c7036cde5))
+
+
+### Code Refactoring
+
+* health.Monitor.AvgRTT, a second name for SRTT, is removed ([4b439e2](https://github.com/ORBTR/Aether/commit/4b439e222c7bbc7d67536e61364785464e8a19d6))
+
 ## [0.1.0](https://github.com/ORBTR/Aether/compare/v0.0.118...v0.1.0) (2026-12-02)
 
 
