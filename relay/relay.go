@@ -34,10 +34,8 @@ const (
 	TicketNonceSize       = 16
 	TicketSignatureSize   = 64
 	TicketPartitionIDSize = 32 // SHA256 hash of scope ID string
-	// v2 format: nonce + expiry + nodeID + targetID + scopeID + sig
+	// A ticket's bytes: nonce + expiry + nodeID + targetID + scopeID + sig
 	TicketMinSize = TicketNonceSize + 8 + 32 + 32 + TicketPartitionIDSize + TicketSignatureSize
-	// v1 format (no scope): nonce + expiry + nodeID + targetID + sig
-	ticketMinSizeV1 = TicketNonceSize + 8 + 32 + 32 + TicketSignatureSize
 )
 
 var (
@@ -52,13 +50,13 @@ var (
 )
 
 // RelayTicket authorizes a node to use a relay for a specific target.
-// v2 format: [nonce:16][expiry:8][nodeID:32][targetID:32][scopeID:32][signature:64]
+// Wire format: [nonce:16][expiry:8][nodeID:32][targetID:32][scopeID:32][signature:64]
 type RelayTicket struct {
 	Nonce     [TicketNonceSize]byte       // Random nonce for uniqueness
 	ExpiresAt time.Time                   // When the ticket expires
 	NodeID    [32]byte                    // Node authorized to use this ticket
 	TargetID  [32]byte                    // Target node the ticket allows relaying to
-	ScopeID   [TicketPartitionIDSize]byte // SHA256 of scope ID (zero = unscoped, the v1 format)
+	ScopeID   [TicketPartitionIDSize]byte // SHA256 of scope ID (zero = unscoped)
 	Signature [TicketSignatureSize]byte   // Ed25519 signature by relay
 }
 
@@ -113,7 +111,7 @@ func (t *RelayTicket) dataToSign() []byte {
 	return data
 }
 
-// Marshal serializes the ticket to bytes (v2 format with scopeID).
+// Marshal serializes the ticket to its TicketMinSize bytes.
 func (t *RelayTicket) Marshal() []byte {
 	data := make([]byte, TicketMinSize)
 	copy(data[:TicketNonceSize], t.Nonce[:])
@@ -125,10 +123,10 @@ func (t *RelayTicket) Marshal() []byte {
 	return data
 }
 
-// UnmarshalTicket deserializes a ticket from bytes.
-// Supports both v2 (with scopeID, 184 bytes) and v1 (without, 152 bytes) formats.
+// UnmarshalTicket deserializes a ticket from the bytes Marshal writes; fewer
+// than TicketMinSize bytes are an invalid packet.
 func UnmarshalTicket(data []byte) (*RelayTicket, error) {
-	if len(data) < ticketMinSizeV1 {
+	if len(data) < TicketMinSize {
 		return nil, ErrInvalidPacket
 	}
 
@@ -138,15 +136,8 @@ func UnmarshalTicket(data []byte) (*RelayTicket, error) {
 	copy(ticket.NodeID[:], data[TicketNonceSize+8:])
 	copy(ticket.TargetID[:], data[TicketNonceSize+8+32:])
 
-	if len(data) >= TicketMinSize {
-		// v2: scopeID + signature
-		copy(ticket.ScopeID[:], data[TicketNonceSize+8+32+32:])
-		copy(ticket.Signature[:], data[TicketNonceSize+8+32+32+TicketPartitionIDSize:])
-	} else {
-		// v1: no scopeID, signature follows targetID directly
-		// ScopeID stays zero (unscoped)
-		copy(ticket.Signature[:], data[TicketNonceSize+8+32+32:])
-	}
+	copy(ticket.ScopeID[:], data[TicketNonceSize+8+32+32:])
+	copy(ticket.Signature[:], data[TicketNonceSize+8+32+32+TicketPartitionIDSize:])
 
 	return ticket, nil
 }

@@ -220,7 +220,10 @@ func TestUnmarshalTicketInvalidData(t *testing.T) {
 		data []byte
 	}{
 		{"empty", []byte{}},
-		{"too_short_for_v1", make([]byte, ticketMinSizeV1-1)},
+		{"one_byte_short", make([]byte, TicketMinSize-1)},
+		// A ticket without the scopeID field: the bytes Marshal writes
+		// less TicketPartitionIDSize.
+		{"no_scope_field", make([]byte, TicketMinSize-TicketPartitionIDSize)},
 	}
 
 	for _, tt := range tests {
@@ -296,21 +299,10 @@ func TestPacketTypeConstants(t *testing.T) {
 }
 
 func TestTicketSizeConstants(t *testing.T) {
-	// Verify v2 TicketMinSize matches expected structure (with scopeID)
-	expectedV2 := TicketNonceSize + 8 + 32 + 32 + TicketPartitionIDSize + TicketSignatureSize
-	if TicketMinSize != expectedV2 {
-		t.Errorf("TicketMinSize mismatch: got %d, want %d", TicketMinSize, expectedV2)
-	}
-
-	// Verify v1 size (legacy, no scopeID)
-	expectedV1 := TicketNonceSize + 8 + 32 + 32 + TicketSignatureSize
-	if ticketMinSizeV1 != expectedV1 {
-		t.Errorf("ticketMinSizeV1 mismatch: got %d, want %d", ticketMinSizeV1, expectedV1)
-	}
-
-	// v2 should be exactly TicketPartitionIDSize larger than v1
-	if TicketMinSize-ticketMinSizeV1 != TicketPartitionIDSize {
-		t.Errorf("v2-v1 size diff should be %d, got %d", TicketPartitionIDSize, TicketMinSize-ticketMinSizeV1)
+	// TicketMinSize matches the ticket's fields, scopeID included.
+	expected := TicketNonceSize + 8 + 32 + 32 + TicketPartitionIDSize + TicketSignatureSize
+	if TicketMinSize != expected {
+		t.Errorf("TicketMinSize mismatch: got %d, want %d", TicketMinSize, expected)
 	}
 }
 
@@ -410,7 +402,7 @@ func TestVerifyWithPartition_UnscopedTicket(t *testing.T) {
 	nodeID := randomNodeID(t)
 	targetID := randomNodeID(t)
 
-	// Create unscoped (legacy) ticket
+	// Create an unscoped ticket
 	ticket, err := NewRelayTicket(relayPriv, nodeID, targetID, time.Hour)
 	if err != nil {
 		t.Fatalf("NewRelayTicket failed: %v", err)
@@ -477,44 +469,6 @@ func TestPartitionTicketMarshalUnmarshal(t *testing.T) {
 	if err := restored.VerifyWithPartition(relayPub, nodeID, partitionHash); err != nil {
 		t.Errorf("Restored scope ticket verification failed: %v", err)
 	}
-}
-
-func TestV1BackwardCompatUnmarshal(t *testing.T) {
-	relayPub, relayPriv := generateTestKeyPair(t)
-	nodeID := randomNodeID(t)
-	targetID := randomNodeID(t)
-
-	// Create a v2 ticket via NewRelayTicket (unscoped — zero scopeID)
-	original, err := NewRelayTicket(relayPriv, nodeID, targetID, time.Hour)
-	if err != nil {
-		t.Fatalf("NewRelayTicket failed: %v", err)
-	}
-
-	// Manually build a v1-sized payload (strip scopeID from marshal output)
-	v1Data := make([]byte, ticketMinSizeV1)
-	copy(v1Data[:TicketNonceSize], original.Nonce[:])
-	expBuf := [8]byte{}
-	_ = expBuf
-	fullData := original.Marshal()
-	// Copy nonce + expiry + nodeID + targetID from full marshal
-	copy(v1Data[:TicketNonceSize+8+32+32], fullData[:TicketNonceSize+8+32+32])
-	// Copy signature directly after targetID (skip scopeID)
-	copy(v1Data[TicketNonceSize+8+32+32:], fullData[TicketNonceSize+8+32+32+TicketPartitionIDSize:])
-
-	restored, err := UnmarshalTicket(v1Data)
-	if err != nil {
-		t.Fatalf("UnmarshalTicket v1 data failed: %v", err)
-	}
-
-	// ScopeID should be zero (unscoped)
-	if restored.IsPartitionScoped() {
-		t.Error("v1 restored ticket should be unscoped")
-	}
-
-	// Signature was copied from a v2-signed ticket so it won't verify against v1 data.
-	// This tests the unmarshal path, not signature validity across versions.
-	// For real v1 backward compat, the original signer would have used v1 format.
-	_ = relayPub
 }
 
 func BenchmarkNewRelayTicket(b *testing.B) {
