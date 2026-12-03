@@ -12,11 +12,9 @@ import (
 )
 
 // An empty class set, a duplicate class, and an unknown class must all fail
-// closed. The unknown-class case is load-bearing: MaxAppMessageBudget resolves an
-// unknown class to the ClassSTREAM budget (65469), which exceeds the ClassRAW
-// frame, so if the constructor did not gate eligibility a caller could obtain a
-// budget larger than the frame it actually rides. This is the fail-open that
-// FrameBudgetEvidence exists to close.
+// closed. An unknown class carries MaxAppMessageBudget's refusal
+// (aether.ErrUnknownTransportClass) inside ErrFrameBudgetEvidence, so a caller
+// never obtains a budget larger than the frame it actually rides.
 func TestNewFrameBudgetEvidenceFailsClosed(t *testing.T) {
 	if _, err := NewFrameBudgetEvidence(); !errors.Is(err, ErrFrameBudgetEvidence) {
 		t.Errorf("empty class set: err=%v, want ErrFrameBudgetEvidence", err)
@@ -25,8 +23,8 @@ func TestNewFrameBudgetEvidenceFailsClosed(t *testing.T) {
 		t.Errorf("duplicate class: err=%v, want ErrFrameBudgetEvidence", err)
 	}
 	unknown := aether.TransportClass(250) // outside RAW/STREAM/PROXY
-	if _, err := NewFrameBudgetEvidence(unknown); !errors.Is(err, ErrFrameBudgetEvidence) {
-		t.Errorf("unknown class: err=%v, want ErrFrameBudgetEvidence (MaxAppMessageBudget would fail open to STREAM)", err)
+	if _, err := NewFrameBudgetEvidence(unknown); !errors.Is(err, ErrFrameBudgetEvidence) || !errors.Is(err, aether.ErrUnknownTransportClass) {
+		t.Errorf("unknown class: err=%v, want ErrFrameBudgetEvidence carrying aether.ErrUnknownTransportClass", err)
 	}
 	// A valid class mixed with an unknown one still fails closed — one bad class
 	// rejects the whole evidence.

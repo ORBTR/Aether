@@ -69,7 +69,7 @@ func TestTCPSession_ABatchCarriesAtMostTheClassFrameSize(t *testing.T) {
 	defer cancel()
 	const id = 50
 	st := p.open(ctx, id)
-	limit := aether.DefaultsForClass(aether.ClassSTREAM).MaxFrameSize
+	limit := tcpBatchBytes(aether.ProtoTCP)
 	// Two large messages together pass the limit; one large and the four small fit.
 	sizes := []int{}
 	for i := 0; i < 6; i++ {
@@ -166,7 +166,7 @@ func TestTCPSession_APingWaitsAtMostOneFrameBehindBulkOnASlowConn(t *testing.T) 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	streams := []*tcpStream{p.open(ctx, 60), p.open(ctx, 61)}
-	size := 2 * aether.DefaultsForClass(aether.ClassSTREAM).MaxFrameSize
+	size := 2 * tcpBatchBytes(aether.ProtoTCP)
 
 	secondTurn := make(chan struct{})
 	var taken atomic.Int32
@@ -219,5 +219,27 @@ func TestTCPSession_APingWaitsAtMostOneFrameBehindBulkOnASlowConn(t *testing.T) 
 	start := time.Now()
 	if _, err := p.sess.Ping(pctx); err != nil {
 		t.Fatalf("Ping begun during the bulk's second write turn: %v after %v; the turn held more than one message", err, time.Since(start))
+	}
+}
+
+// A TCP session on a protocol with no transport class bounds its batches by
+// ClassRAW's frame (1400), the smallest any path carries, never ClassSTREAM's
+// 65536: a batch bound above the frame its path takes is what the class ceiling
+// prevents. A session on TCP keeps ClassSTREAM's frame.
+func TestTCPSession_AProtocolWithNoClassBatchesAtTheSmallestFrame(t *testing.T) {
+	for _, tc := range []struct {
+		proto aether.Protocol
+		want  int
+	}{
+		{aether.ProtoUnknown, 1400},
+		{aether.ProtoTCP, 65536},
+	} {
+		local, remote := net.Pipe()
+		s := NewTCPSession(local, "batch_local", "batch_remote", tc.proto, aether.DefaultSessionOptions())
+		if s.batchBytes != tc.want {
+			t.Errorf("NewTCPSession(%v).batchBytes = %d, want %d", tc.proto, s.batchBytes, tc.want)
+		}
+		_ = s.Close()
+		_ = remote.Close()
 	}
 }

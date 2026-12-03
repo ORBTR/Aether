@@ -28,27 +28,12 @@ var ErrFrameBudgetEvidence = errors.New("aether/adapter: invalid frame-budget ev
 //
 // The only constructor validates the eligible class set, so a consumer cannot
 // fabricate a budget from a raw integer or a class-confused value: an unknown
-// class is rejected here rather than resolved to the ClassSTREAM budget the way
-// MaxAppMessageBudget and DefaultsForClass do (they fail open to STREAM, which is
-// larger than the ClassRAW frame and would overflow it). The carried budgets are
+// class is refused, as MaxAppMessageBudget refuses it. The carried budgets are
 // already post-Aether, so a consumer must not subtract the Aether header/AEAD
 // overhead a second time.
 type FrameBudgetEvidence struct {
 	budgets map[aether.TransportClass]int
 	min     int
-}
-
-// isKnownClass reports whether c is one of the defined transport classes. It is
-// the eligible-set gate FrameBudgetEvidence needs before trusting a budget:
-// MaxAppMessageBudget and DefaultsForClass both resolve an unknown class to the
-// ClassSTREAM budget, so eligibility is checked here, not there.
-func isKnownClass(c aether.TransportClass) bool {
-	switch c {
-	case aether.ClassRAW, aether.ClassSTREAM, aether.ClassPROXY:
-		return true
-	default:
-		return false
-	}
 }
 
 // NewFrameBudgetEvidence constructs evidence over the eligible classes. It fails
@@ -63,13 +48,13 @@ func NewFrameBudgetEvidence(classes ...aether.TransportClass) (FrameBudgetEviden
 	budgets := make(map[aether.TransportClass]int, len(classes))
 	min := -1
 	for _, c := range classes {
-		if !isKnownClass(c) {
-			return FrameBudgetEvidence{}, fmt.Errorf("%w: unknown class %v", ErrFrameBudgetEvidence, c)
+		b, err := MaxAppMessageBudget(c)
+		if err != nil {
+			return FrameBudgetEvidence{}, fmt.Errorf("%w: %w", ErrFrameBudgetEvidence, err)
 		}
 		if _, dup := budgets[c]; dup {
 			return FrameBudgetEvidence{}, fmt.Errorf("%w: duplicate class %v", ErrFrameBudgetEvidence, c)
 		}
-		b := MaxAppMessageBudget(c)
 		budgets[c] = b
 		if min == -1 || b < min {
 			min = b

@@ -19,7 +19,7 @@ import (
 // would silently invoke SplitMessage, which is meant to be anomaly defence, not
 // the routine path.
 func TestPayloadAtBudgetDoesNotFragment(t *testing.T) {
-	budget := MaxAppMessageBudget(aether.ClassRAW) // 1400 frame - 67 overhead = 1333
+	budget := classBudget(t, aether.ClassRAW) // 1400 frame - 67 overhead = 1333
 	for _, n := range []int{1, budget - 1, budget} {
 		data := bytes.Repeat([]byte{'a'}, n)
 		frags, err := SplitMessage(fxBinding(), 1, data, budget)
@@ -37,7 +37,7 @@ func TestPayloadAtBudgetDoesNotFragment(t *testing.T) {
 // budget is the exact inclusive single-frame ceiling, so a caller comparing
 // encoded length `<= budget` has the real boundary and not an approximation.
 func TestPayloadOverBudgetFragments(t *testing.T) {
-	budget := MaxAppMessageBudget(aether.ClassRAW)
+	budget := classBudget(t, aether.ClassRAW)
 	data := bytes.Repeat([]byte{'a'}, budget+1)
 	frags, err := SplitMessage(fxBinding(), 1, data, budget)
 	if err != nil {
@@ -55,7 +55,7 @@ func TestPayloadOverBudgetFragments(t *testing.T) {
 // MaxFragments frames' worth cannot be sent at all, so bounded chunking must
 // live above the transport, not depend on SplitMessage to carve oversized data.
 func TestOversizePayloadFailsClosed(t *testing.T) {
-	budget := MaxAppMessageBudget(aether.ClassRAW)
+	budget := classBudget(t, aether.ClassRAW)
 	perFragment := budget - FragmentEnvelopeSize // data carried per fragment after its envelope
 	data := bytes.Repeat([]byte{'a'}, MaxFragments*perFragment+1)
 	if _, err := SplitMessage(fxBinding(), 1, data, budget); err == nil {
@@ -71,9 +71,9 @@ func TestOversizePayloadFailsClosed(t *testing.T) {
 // the accessor ever returns a wider class's budget for ClassRAW — the exact
 // class-confusion a bounded caller on the preferred RAW path cannot survive.
 func TestRAWBudgetIsStrictlySmallestAndForcesFragmentation(t *testing.T) {
-	raw := MaxAppMessageBudget(aether.ClassRAW)
-	proxy := MaxAppMessageBudget(aether.ClassPROXY)
-	stream := MaxAppMessageBudget(aether.ClassSTREAM)
+	raw := classBudget(t, aether.ClassRAW)
+	proxy := classBudget(t, aether.ClassPROXY)
+	stream := classBudget(t, aether.ClassSTREAM)
 	if raw >= proxy || proxy >= stream {
 		t.Fatalf("class budgets not strictly ordered RAW<PROXY<STREAM: %d, %d, %d", raw, proxy, stream)
 	}
@@ -100,7 +100,7 @@ func TestFragmentByteParityAcrossClasses(t *testing.T) {
 	// and STREAM far fewer) without hitting the fail-closed ceiling on RAW.
 	data := bytes.Repeat([]byte("orbtr-frame-parity-"), 10500)
 	for _, class := range []aether.TransportClass{aether.ClassRAW, aether.ClassPROXY, aether.ClassSTREAM} {
-		budget := MaxAppMessageBudget(class)
+		budget := classBudget(t, class)
 		frags, err := SplitMessage(fxBinding(), 1, data, budget)
 		if err != nil {
 			t.Fatalf("class %v: SplitMessage errored on a %d-byte payload: %v", class, len(data), err)

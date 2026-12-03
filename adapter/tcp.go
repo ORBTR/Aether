@@ -93,7 +93,7 @@ type TCPSession struct {
 	// more frames to answer than that while it reads nothing.
 	control chan controlWrite
 	// batchBytes bounds the payload bytes writeScheduled coalesces into one batch: the
-	// transport class's frame size (aether.DefaultsForClass of the session's protocol).
+	// transport class's frame size (tcpBatchBytes of the session's protocol).
 	// The writeLoop holds the write turn for a whole batch, and the peer's
 	// ReadNextFrame hands on none of a batch's frames before it has read them all, so
 	// on a conn that drains slowly an unbounded batch holds this side's Ping and
@@ -531,6 +531,21 @@ func NewTCPSession(conn net.Conn, localNodeID, remoteNodeID aether.NodeID, proto
 	return newTCPSession(conn, localNodeID, remoteNodeID, proto, opts, true)
 }
 
+// tcpBatchBytes is the batch bound of a TCP session on proto: the frame size of
+// proto's transport class. A protocol with no class gets ClassRAW's frame, the
+// smallest any path carries, because a bound above the frame the path takes is
+// the overflow the class ceiling exists to prevent, while a smaller one only
+// coalesces less. DefaultsForClass cannot refuse the class it is then given,
+// which is ClassRAW or one TransportClassForProtocol named.
+func tcpBatchBytes(proto aether.Protocol) int {
+	class, err := aether.TransportClassForProtocol(proto)
+	if err != nil {
+		class = aether.ClassRAW
+	}
+	defaults, _ := aether.DefaultsForClass(class)
+	return defaults.MaxFrameSize
+}
+
 // newTCPSession is NewTCPSession with the choice of per-peer memory ledger:
 // sharedPeer joins the remote node ID's entry in peerMemoryLedgers, which every
 // session to that node built under a proved ID shares, Noise sessions included;
@@ -551,7 +566,7 @@ func newTCPSession(conn net.Conn, localNodeID, remoteNodeID aether.NodeID, proto
 		streams:      make(map[uint64]*tcpStream),
 		sched:        scheduler.NewScheduler(),
 		writeTurn:    make(chan struct{}, 1),
-		batchBytes:   aether.DefaultsForClass(aether.TransportClassForProtocol(proto)).MaxFrameSize,
+		batchBytes:   tcpBatchBytes(proto),
 		txCompressor: aether.NewCompressor(), // encode-side state
 		rxCompressor: aether.NewCompressor(), // decode-side state
 		tickStop:     make(chan struct{}),

@@ -15,14 +15,13 @@ import "github.com/ORBTR/aether"
 // budget for the class it actually rides never reaches SplitMessage, leaving
 // fragmentation as anomaly-only defence.
 //
-// An unrecognised class resolves to the ClassSTREAM budget, matching
-// DefaultsForClass. That is compatibility behaviour only and is NOT
-// fail-closed: the ClassSTREAM budget (65469) far exceeds the ClassRAW frame
-// (1333), so an unknown value that in fact rides a ClassRAW path returns a
-// budget larger than the frame can carry. This accessor cannot make an unknown
-// class safe; a caller must not treat an unknown class as transport-eligible,
-// must validate the eligible class set first, and must take the reachable
-// minimum, which is MaxAppMessageBudget(ClassRAW).
-func MaxAppMessageBudget(class aether.TransportClass) int {
-	return MSSToMaxPayload(aether.DefaultsForClass(class).MaxFrameSize)
+// An unrecognised class has no budget: the error is DefaultsForClass's
+// aether.ErrUnknownTransportClass, since any budget given for it could exceed
+// the frame of the path the message actually rides.
+func MaxAppMessageBudget(class aether.TransportClass) (int, error) {
+	defaults, err := aether.DefaultsForClass(class)
+	if err != nil {
+		return 0, err
+	}
+	return MSSToMaxPayload(defaults.MaxFrameSize), nil
 }

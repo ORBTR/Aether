@@ -4,7 +4,10 @@
  */
 package aether
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // TransportClass classifies transports by their packet-level behavior. Its one
 // per-class value is the frame ceiling DefaultsForClass gives, which
@@ -42,17 +45,25 @@ func (c TransportClass) String() string {
 	}
 }
 
-// TransportClassForProtocol returns the transport class for a given protocol.
-func TransportClassForProtocol(proto Protocol) TransportClass {
+// ErrUnknownTransportClass is the refusal of a transport class outside
+// ClassRAW, ClassSTREAM and ClassPROXY, and of a protocol that maps to none of
+// them. Such a value has no frame ceiling: any ceiling given for it could exceed
+// the frame of the path it actually rides, so DefaultsForClass and
+// TransportClassForProtocol return this instead of a value.
+var ErrUnknownTransportClass = errors.New("aether: unknown transport class")
+
+// TransportClassForProtocol returns the transport class for a given protocol,
+// or ErrUnknownTransportClass for a protocol outside the defined set.
+func TransportClassForProtocol(proto Protocol) (TransportClass, error) {
 	switch proto {
 	case ProtoNoise, ProtoQUIC:
-		return ClassRAW
+		return ClassRAW, nil
 	case ProtoWebSocket, ProtoGRPC:
-		return ClassPROXY
+		return ClassPROXY, nil
 	case ProtoTCP:
-		return ClassSTREAM
+		return ClassSTREAM, nil
 	default:
-		return ClassSTREAM
+		return 0, fmt.Errorf("%w: protocol %v", ErrUnknownTransportClass, proto)
 	}
 }
 
@@ -61,22 +72,23 @@ type TransportClassDefaults struct {
 	MaxFrameSize int // maximum Aether frame payload
 }
 
-// DefaultsForClass returns the tuning parameters for a transport class.
-func DefaultsForClass(c TransportClass) TransportClassDefaults {
+// DefaultsForClass returns the tuning parameters for a transport class, or
+// ErrUnknownTransportClass for a class outside the defined set.
+func DefaultsForClass(c TransportClass) (TransportClassDefaults, error) {
 	switch c {
 	case ClassRAW:
 		return TransportClassDefaults{
 			MaxFrameSize: 1400, // MTU-safe for UDP
-		}
+		}, nil
 	case ClassSTREAM:
 		return TransportClassDefaults{
 			MaxFrameSize: 65536, // TCP can handle large frames
-		}
+		}, nil
 	case ClassPROXY:
 		return TransportClassDefaults{
 			MaxFrameSize: 32768, // reduced — avoid proxy buffer overflow
-		}
+		}, nil
 	default:
-		return DefaultsForClass(ClassSTREAM)
+		return TransportClassDefaults{}, fmt.Errorf("%w: %v", ErrUnknownTransportClass, c)
 	}
 }
