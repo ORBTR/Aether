@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/ORBTR/Aether/compare/v0.2.0...v0.3.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* STUNClient no longer has DetectNATType, and nat.STUNClient and NoiseTransport lose their DetectNATType methods; DetectNATBehaviour is the classification. RendezvousPayload's NATType field is replaced by NAT and RendezvousPayloadSize is 28.
+
+### Bug Fixes
+
+* a RENDEZVOUS frame carries the RFC 5780 mapping and filtering pair, and the relay fallback chooses its strategy from that pair ([cf162d9](https://github.com/ORBTR/Aether/commit/cf162d9700c56304b05b1edd22434adc9f939fbc))
+
 ## [0.2.0](https://github.com/ORBTR/Aether/compare/v0.1.0...v0.2.0) (2026-12-03)
 
 
