@@ -29,9 +29,6 @@ func (s *seamSTUN) Config() aether.STUNConfig { return aether.STUNConfig{Enabled
 func (s *seamSTUN) DiscoverReflexiveAddr(context.Context, *net.UDPAddr) (*aether.ReflexiveAddress, error) {
 	return s.addr, nil
 }
-func (s *seamSTUN) DetectNATType(context.Context, *net.UDPAddr) (aether.NATType, error) {
-	return aether.NATFullCone, nil
-}
 func (s *seamSTUN) DetectNATBehaviour(context.Context, *net.UDPAddr) (aether.NATBehaviour, error) {
 	return aether.NATBehaviour{}, nil
 }

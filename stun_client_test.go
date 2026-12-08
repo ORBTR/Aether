@@ -38,9 +38,6 @@ func (f *fakeSTUNClient) Config() STUNConfig { return f.cfg }
 func (f *fakeSTUNClient) DiscoverReflexiveAddr(context.Context, *net.UDPAddr) (*ReflexiveAddress, error) {
 	return nil, errors.New("fake")
 }
-func (f *fakeSTUNClient) DetectNATType(context.Context, *net.UDPAddr) (NATType, error) {
-	return NATUnknown, errors.New("fake")
-}
 func (f *fakeSTUNClient) DetectNATBehaviour(context.Context, *net.UDPAddr) (NATBehaviour, error) {
 	return NATBehaviour{}, errors.New("fake")
 }

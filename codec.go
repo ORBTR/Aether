@@ -811,11 +811,15 @@ func EncodeRendezvous(p RendezvousPayload) []byte {
 	copy(data[0:8], p.TargetPeerID[:])
 	copy(data[8:24], p.ObservedIP[:])
 	binary.BigEndian.PutUint16(data[24:26], p.ObservedPort)
-	data[26] = byte(p.NATType)
+	data[26] = byte(p.NAT.Mapping)
+	data[27] = byte(p.NAT.Filtering)
 	return data
 }
 
-// DecodeRendezvous decodes a RENDEZVOUS frame payload.
+// DecodeRendezvous decodes a RENDEZVOUS frame payload. A mapping or filtering
+// byte outside RFC 5780's three behaviours decodes as unknown on that axis, so
+// the receiver takes the path an unclassified peer gets (direct, then relay)
+// rather than acting on a value no build defines.
 func DecodeRendezvous(data []byte) RendezvousPayload {
 	if len(data) < RendezvousPayloadSize {
 		return RendezvousPayload{}
@@ -824,7 +828,12 @@ func DecodeRendezvous(data []byte) RendezvousPayload {
 	copy(p.TargetPeerID[:], data[0:8])
 	copy(p.ObservedIP[:], data[8:24])
 	p.ObservedPort = binary.BigEndian.Uint16(data[24:26])
-	p.NATType = NATType(data[26])
+	if m := MappingBehaviour(data[26]); m <= MappingAddressPortDependent {
+		p.NAT.Mapping = m
+	}
+	if f := FilteringBehaviour(data[27]); f <= FilteringAddressPortDependent {
+		p.NAT.Filtering = f
+	}
 	return p
 }
 

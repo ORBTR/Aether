@@ -236,62 +236,11 @@ func (c *STUNClient) detectNATType(localAddr, publicAddr *net.UDPAddr) aether.NA
 	// cannot distinguish full-cone / restricted / port-restricted / symmetric
 	// behaviour. Asserting NATFullCone here would fabricate a confident and
 	// frequently-wrong classification (a symmetric NAT reported as full-cone)
-	// that leaks to external peers via ReflexiveAddress.NATType
-	// (NoiseTransport.DiscoverReflexiveAddr) and to DetectNATType's
-	// single-server branch. Return NATUnknown so callers fall through to the
-	// multi-server DetectNATType / RFC 5780 DetectNATBehaviour paths instead of
-	// trusting a guess. Routing is unchanged — relay/fallback.go chooseStrategy
-	// maps both NATUnknown and NATFullCone to StrategyHolePunch (hole-punch
-	// then automatic relay fallback).
+	// that reaches external peers through ReflexiveAddress.NATType
+	// (NoiseTransport.DiscoverReflexiveAddr). Return NATUnknown so a caller that
+	// needs the classification runs DetectNATBehaviour's multi-server tests
+	// instead of trusting a guess.
 	return aether.NATUnknown
-}
-
-// DetectNATType performs comprehensive NAT type detection using multiple STUN servers
-// This is more thorough than the basic detection in DiscoverReflexiveAddr
-func (c *STUNClient) DetectNATType(ctx context.Context, localAddr *net.UDPAddr) (aether.NATType, error) {
-	if !c.config.Enabled {
-		return aether.NATUnknown, fmt.Errorf("stun: STUN disabled")
-	}
-
-	if len(c.config.Servers) < 2 {
-		// Need at least 2 STUN servers for full NAT detection
-		reflex, err := c.DiscoverReflexiveAddr(ctx, localAddr)
-		if err != nil {
-			return aether.NATUnknown, err
-		}
-		return reflex.NATType, nil
-	}
-
-	// Query first STUN server
-	result1, err := c.querySTUNServer(ctx, localAddr, c.config.Servers[0])
-	if err != nil {
-		return aether.NATUnknown, fmt.Errorf("query first STUN server: %w", err)
-	}
-
-	// Query second STUN server
-	result2, err := c.querySTUNServer(ctx, localAddr, c.config.Servers[1])
-	if err != nil {
-		return aether.NATUnknown, fmt.Errorf("query second STUN server: %w", err)
-	}
-
-	// Compare results
-	if result1.IP.Equal(localAddr.IP) {
-		// Public IP matches local IP - no NAT
-		return aether.NATOpen, nil
-	}
-
-	// Construct full addresses for comparison
-	addr1 := net.JoinHostPort(result1.IP.String(), fmt.Sprintf("%d", result1.Port))
-	addr2 := net.JoinHostPort(result2.IP.String(), fmt.Sprintf("%d", result2.Port))
-
-	if addr1 == addr2 {
-		// Same external IP:port for different destinations - Full Cone NAT
-		return aether.NATFullCone, nil
-	}
-
-	// Different external ports for different destinations - Symmetric NAT
-	// (This is a simplified check; full detection would need more servers)
-	return aether.NATSymmetric, nil
 }
 
 // ClearCache removes all cached reflexive addresses

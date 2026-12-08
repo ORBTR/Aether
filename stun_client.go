@@ -27,7 +27,6 @@ import (
 type STUNClient interface {
 	Config() STUNConfig
 	DiscoverReflexiveAddr(ctx context.Context, localAddr *net.UDPAddr) (*ReflexiveAddress, error)
-	DetectNATType(ctx context.Context, localAddr *net.UDPAddr) (NATType, error)
 	DetectNATBehaviour(ctx context.Context, localAddr *net.UDPAddr) (NATBehaviour, error)
 	BindingRequest() (transactionID [12]byte, raw []byte)
 	BindingResponse(raw []byte) (transactionID [12]byte, addr *ReflexiveAddress, err error)

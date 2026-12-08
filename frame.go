@@ -880,7 +880,7 @@ type WhoisPayload struct {
 // ────────────────────────────────────────────────────────────────────────────
 
 // RendezvousPayloadSize is the fixed RENDEZVOUS payload size.
-const RendezvousPayloadSize = 27 // PeerID(8) + IP(16) + Port(2) + NATType(1)
+const RendezvousPayloadSize = 28 // PeerID(8) + IP(16) + Port(2) + Mapping(1) + Filtering(1)
 
 // NATType describes the NAT behavior observed for a peer.
 type NATType uint8
@@ -919,10 +919,10 @@ func (n NATType) String() string {
 
 // RendezvousPayload is the decoded payload of a RENDEZVOUS frame.
 type RendezvousPayload struct {
-	TargetPeerID PeerID   // 8 bytes: peer to connect to
-	ObservedIP   [16]byte // 16 bytes: IPv6-mapped observed address (IPv4 uses ::ffff:x.x.x.x)
-	ObservedPort uint16   // 2 bytes: observed UDP port
-	NATType      NATType  // 1 byte: NAT behavior
+	TargetPeerID PeerID       // 8 bytes: peer to connect to
+	ObservedIP   [16]byte     // 16 bytes: IPv6-mapped observed address (IPv4 uses ::ffff:x.x.x.x)
+	ObservedPort uint16       // 2 bytes: observed UDP port
+	NAT          NATBehaviour // 2 bytes: the observed peer's RFC 5780 mapping, then filtering
 }
 
 // ────────────────────────────────────────────────────────────────────────────

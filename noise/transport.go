@@ -918,14 +918,6 @@ func (t *NoiseTransport) handleSTUNPacket(data []byte) {
 	}
 }
 
-// DetectNATType performs comprehensive NAT type detection
-func (t *NoiseTransport) DetectNATType(ctx context.Context, localAddr *net.UDPAddr) (aether.NATType, error) {
-	if t.stun == nil {
-		return aether.NATUnknown, errors.New("vl1: STUN not enabled")
-	}
-	return t.stun.DetectNATType(ctx, localAddr)
-}
-
 // GetSTUNClient returns the transport's STUN client, nil when it runs no STUN. A
 // traversing host hands it to nat.StrategyConfig.STUN and reads DetectNATBehaviour
 // and DiscoverReflexiveAddr from it.

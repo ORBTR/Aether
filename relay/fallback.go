@@ -45,12 +45,13 @@ const (
 // It attempts direct connection, then hole-punching, then relay.
 type FallbackDialer struct {
 	mu          sync.RWMutex
-	stunClient  aether.STUNClient // nil when none is composed: detectNATType reports aether.ErrSTUNNotComposed
+	stunClient  aether.STUNClient // nil when none is composed: detectNATBehaviour reports aether.ErrSTUNNotComposed
 	localNodeID [32]byte
 	privateKey  ed25519.PrivateKey
 
-	// Cached NAT type detection
-	cachedNATType aether.NATType
+	// Cached NAT classification; a classification with an unknown mapping is
+	// never cached, so the next dial probes again.
+	cachedNAT     aether.NATBehaviour
 	natDetectedAt time.Time
 	natCacheTTL   time.Duration
 	// natDetectFailedAt negative-caches a failed STUN detection so a
@@ -87,8 +88,8 @@ type FallbackConfig struct {
 
 	// STUN is the STUN client the host composes (nat.NewSTUNClient is one). When
 	// it is nil the dialer builds one from STUNConfig through aether.NewSTUNClient,
-	// which the linked nat package provides; with none linked it detects no NAT
-	// type and Dial takes the path it takes when detection fails.
+	// which the linked nat package provides; with none linked it classifies no NAT
+	// and Dial takes the path it takes when detection fails.
 	STUN aether.STUNClient
 }
 
@@ -109,7 +110,6 @@ func NewFallbackDialer(cfg FallbackConfig) *FallbackDialer {
 		stunClient:     stunClient,
 		localNodeID:    cfg.LocalNodeID,
 		privateKey:     cfg.PrivateKey,
-		cachedNATType:  aether.NATUnknown,
 		natCacheTTL:    cfg.NATCacheTTL,
 		dialTimeout:    cfg.DialTimeout,
 		discoverRelays: cfg.DiscoverRelays,
@@ -119,19 +119,17 @@ func NewFallbackDialer(cfg FallbackConfig) *FallbackDialer {
 
 // Dial connects to a target, automatically falling back to relay if needed.
 // Order of attempts:
-// 1. Direct connection (if NAT type permits)
-// 2. Relay connection (if direct fails or symmetric NAT detected)
+// 1. Direct connection (unless the local NAT's mapping depends on the destination)
+// 2. Relay connection (if direct fails or the mapping depends on the destination)
 func (d *FallbackDialer) Dial(ctx context.Context, targetAddr string, targetNodeID [32]byte) (aether.Connection, error) {
-	// Determine NAT type
-	natType, err := d.detectNATType(ctx)
+	behaviour, err := d.detectNATBehaviour(ctx)
 	if err != nil {
-		dbgRelay.Printf("NAT detection failed: %v, assuming open NAT", err)
-		log.Printf("[Relay Fallback] NAT detection failed: %v, assuming open NAT", err)
-		natType = aether.NATOpen
+		dbgRelay.Printf("NAT classification failed: %v, trying direct then relay", err)
+		log.Printf("[Relay Fallback] NAT classification failed: %v, trying direct then relay", err)
+		behaviour = aether.NATBehaviour{}
 	}
 
-	// Choose strategy based on NAT type
-	strategy := d.chooseStrategy(natType)
+	strategy := d.chooseStrategy(behaviour)
 
 	switch strategy {
 	case StrategyDirect, StrategyHolePunch:
@@ -147,76 +145,81 @@ func (d *FallbackDialer) Dial(ctx context.Context, targetAddr string, targetNode
 		return d.tryRelayDial(ctx, targetAddr, targetNodeID)
 
 	case StrategyRelay:
-		// Symmetric NAT detected - go straight to relay
-		dbgRelay.Printf("Symmetric NAT detected, using relay")
-		log.Printf("[Relay Fallback] Symmetric NAT detected, using relay")
+		// The mapping depends on the destination: a peer cannot reach the
+		// reflexive address another server observed, so go straight to relay.
+		dbgRelay.Printf("destination-dependent NAT mapping (%s), using relay", behaviour)
+		log.Printf("[Relay Fallback] destination-dependent NAT mapping (%s), using relay", behaviour)
 		return d.tryRelayDial(ctx, targetAddr, targetNodeID)
 	}
 
 	return nil, ErrAllDialsFailed
 }
 
-// detectNATType detects the local NAT type, caching the result.
-func (d *FallbackDialer) detectNATType(ctx context.Context) (aether.NATType, error) {
+// detectNATBehaviour classifies the local NAT by RFC 5780's mapping and
+// filtering tests (the STUN client's DetectNATBehaviour), caching a result whose
+// mapping is known for natCacheTTL.
+func (d *FallbackDialer) detectNATBehaviour(ctx context.Context) (aether.NATBehaviour, error) {
 	d.mu.RLock()
-	if d.cachedNATType != aether.NATUnknown && time.Since(d.natDetectedAt) < d.natCacheTTL {
-		cachedType := d.cachedNATType
+	if d.cachedNAT.Mapping != aether.MappingUnknown && time.Since(d.natDetectedAt) < d.natCacheTTL {
+		cached := d.cachedNAT
 		d.mu.RUnlock()
-		return cachedType, nil
+		return cached, nil
 	}
 	// If detection failed recently, don't re-probe — proceed
-	// immediately with NATUnknown (the caller falls through to a direct+relay
-	// strategy) instead of burning another full 10s STUN timeout on every
-	// dial while STUN is unreachable, which is exactly when relay fallback
-	// matters most. Negative-cache window is 1/10 of the positive TTL.
+	// immediately with an unknown classification (the caller falls through to
+	// a direct+relay strategy) instead of burning another full 10s STUN timeout
+	// on every dial while STUN is unreachable, which is exactly when relay
+	// fallback matters most. Negative-cache window is 1/10 of the positive TTL.
 	if !d.natDetectFailedAt.IsZero() && time.Since(d.natDetectFailedAt) < d.natCacheTTL/10 {
 		d.mu.RUnlock()
-		return aether.NATUnknown, nil
+		return aether.NATBehaviour{}, nil
 	}
 	d.mu.RUnlock()
 	if d.stunClient == nil {
-		return aether.NATUnknown, aether.ErrSTUNNotComposed
+		return aether.NATBehaviour{}, aether.ErrSTUNNotComposed
 	}
 
 	// Create a temporary UDP connection for NAT detection
 	localAddr, err := net.ResolveUDPAddr("udp", ":0")
 	if err != nil {
-		return aether.NATUnknown, err
+		return aether.NATBehaviour{}, err
 	}
 
 	detectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	natType, err := d.stunClient.DetectNATType(detectCtx, localAddr)
+	behaviour, err := d.stunClient.DetectNATBehaviour(detectCtx, localAddr)
 	if err != nil {
 		d.mu.Lock()
 		d.natDetectFailedAt = time.Now()
 		d.mu.Unlock()
-		return aether.NATUnknown, err
+		return aether.NATBehaviour{}, err
 	}
 
-	// Cache result
 	d.mu.Lock()
-	d.cachedNATType = natType
+	d.cachedNAT = behaviour
 	d.natDetectedAt = time.Now()
 	d.mu.Unlock()
 
-	dbgRelay.Printf("Detected NAT type: %s", natType)
-	log.Printf("[Relay Fallback] Detected NAT type: %s", natType)
-	return natType, nil
+	dbgRelay.Printf("Classified NAT: %s", behaviour)
+	log.Printf("[Relay Fallback] Classified NAT: %s", behaviour)
+	return behaviour, nil
 }
 
-// chooseStrategy selects connection strategy based on NAT type.
-func (d *FallbackDialer) chooseStrategy(natType aether.NATType) ConnectionStrategy {
-	switch natType {
-	case aether.NATSymmetric:
-		// Symmetric NAT - direct connection very unlikely to work
+// chooseStrategy selects the connection strategy from the NAT classification.
+// A mapping that depends on the destination (address-dependent or
+// address-and-port-dependent) gives each peer a different reflexive address,
+// so a direct dial to the one a server observed is very unlikely to work:
+// relay. Endpoint-independent mapping and filtering admit any peer: direct.
+// Anything else, an unknown mapping included, tries a hole-punched direct dial
+// and falls back to relay.
+func (d *FallbackDialer) chooseStrategy(b aether.NATBehaviour) ConnectionStrategy {
+	switch {
+	case b.Mapping == aether.MappingAddressDependent, b.Mapping == aether.MappingAddressPortDependent:
 		return StrategyRelay
-	case aether.NATOpen:
-		// No NAT - direct connection
+	case b.Mapping == aether.MappingEndpointIndependent && b.Filtering == aether.FilteringEndpointIndependent:
 		return StrategyDirect
 	default:
-		// Other NAT types - try hole-punching first
 		return StrategyHolePunch
 	}
 }
