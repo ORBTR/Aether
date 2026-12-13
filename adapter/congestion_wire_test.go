@@ -111,9 +111,13 @@ func (w *wireTap) emitted() (first, all int64) {
 // spyController records the byte counts handleACK and the write loop present and
 // decides CanSend by the test's function. It is not a *CUBICController or a
 // *BBRController, so handleACK reaches it through the Controller interface's OnAck.
+// ackLag, when set, holds each OnAck that long before it records: handleACK
+// takes the acked entries out of the send window before it tells the controller,
+// so a test reading the controller once the window is empty must wait for it.
 type spyController struct {
 	congestion.Controller
-	allow func(prospective int64) bool
+	allow  func(prospective int64) bool
+	ackLag time.Duration
 
 	mu        sync.Mutex
 	acked     int64
@@ -129,6 +133,9 @@ func (s *spyController) CanSend(p int64) bool {
 }
 
 func (s *spyController) OnAck(n int64, rtt time.Duration) {
+	if s.ackLag > 0 {
+		time.Sleep(s.ackLag)
+	}
 	s.mu.Lock()
 	s.acked += n
 	s.mu.Unlock()
@@ -180,7 +187,12 @@ func tappedPair(t *testing.T) (client, server *NoiseSession, tap *wireTap) {
 }
 
 func spyOn(client *NoiseSession, allow func(int64) bool) *spyController {
-	spy := &spyController{Controller: congestion.NewCUBICController(), allow: allow}
+	return spyOnLagging(client, allow, 0)
+}
+
+// spyOnLagging is spyOn with each OnAck held for lag before it records.
+func spyOnLagging(client *NoiseSession, allow func(int64) bool, lag time.Duration) *spyController {
+	spy := &spyController{Controller: congestion.NewCUBICController(), allow: allow, ackLag: lag}
 	client.SetCongestionController(spy)
 	return spy
 }
@@ -505,9 +517,12 @@ func TestNoiseSession_AnACKForAnUnwrittenFrameFeedsNoController(t *testing.T) {
 // TestNoiseSession_TheControllerSeesTheBytesEmitted: with a compressing stream, the
 // acked total the controller is told equals the bytes the write loop emitted, and
 // OnSend presents one frame's count per write, the first count on a retransmit.
+// The controller is told each ACK 5 ms late, so the test reads its total only
+// once the controller has been told every acked frame, never at the moment the
+// send window empties (handleACK empties it before it calls OnAck).
 func TestNoiseSession_TheControllerSeesTheBytesEmitted(t *testing.T) {
 	client, server, tap := tappedPair(t)
-	spy := spyOn(client, nil)
+	spy := spyOnLagging(client, nil, 5*time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	const n = 40
@@ -525,11 +540,15 @@ func TestNoiseSession_TheControllerSeesTheBytesEmitted(t *testing.T) {
 	if got := <-reader; len(got) != n {
 		t.Fatalf("received %d of %d: %v", len(got), n, ctx.Err())
 	}
-	waitUntil(t, 60*time.Second, "every frame acked", func() bool { return st.sendWindow.InFlight() == 0 })
-	first, all := tap.emitted()
-	if first >= plain {
-		t.Fatalf("premise: %d bytes emitted for %d of plaintext, the stream did not compress", first, plain)
+	// Every frame has been written once: the reader holds all n.
+	once, _ := tap.emitted()
+	if once >= plain {
+		t.Fatalf("premise: %d bytes emitted for %d of plaintext, the stream did not compress", once, plain)
 	}
+	waitUntil(t, 60*time.Second, "every frame acked and the controller told of it", func() bool {
+		return st.sendWindow.InFlight() == 0 && spy.ackedBytes() >= once
+	})
+	first, all := tap.emitted()
 	if got := spy.ackedBytes(); got != first {
 		t.Fatalf("controller acked total %d, write loop emitted %d (plaintext %d)", got, first, plain)
 	}
