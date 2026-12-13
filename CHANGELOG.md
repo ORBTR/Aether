@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0](https://github.com/ORBTR/Aether/compare/v0.3.0...v0.4.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* NATType and its constants, ReflexiveAddress.NATType and NATBehaviour.LegacyType are removed; read ReflexiveAddress.NAT and NATBehaviour's Mapping and Filtering.
+
+### Bug Fixes
+
+* aether requires golang.org/x/net v0.64.0, whose idna package checks each DNS label's length before converting a hostname, so a long invalid hostname no longer costs unbounded CPU ([ba4d473](https://github.com/ORBTR/Aether/commit/ba4d47316e990888d09529837aebecd232f79fce))
+
+
+### Code Refactoring
+
+* NAT is classified by the RFC 5780 mapping and filtering pair alone, and NATType, its constants and LegacyType go ([1814a19](https://github.com/ORBTR/Aether/commit/1814a19ad9d4d86a29d6970e718230c04028632e))
+
 ## [0.3.0](https://github.com/ORBTR/Aether/compare/v0.2.0...v0.3.0) (2026-12-08)
 
 
