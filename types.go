@@ -28,16 +28,8 @@ const (
 	ProtoQUIC      Protocol = 2 // QUIC: reliable UDP with multiplexing
 	ProtoWebSocket Protocol = 3 // WebSocket: HTTP upgrade, proxy-compatible
 	ProtoGRPC      Protocol = 4 // gRPC: HTTP/2 with native reliability and mux
-	ProtoTCP       Protocol = 5 // TCP/TLS: reliable stream (used by the TCP adapter)
-)
-
-// Protocol name aliases.
-const (
-	ProtocolVL1  = ProtoNoise
-	ProtocolQUIC = ProtoQUIC
-	ProtocolWS   = ProtoWebSocket
-	ProtocolGRPC = ProtoGRPC
-	ProtocolTCP  = ProtoTCP
+	ProtoTCP       Protocol = 5 // TCP: reliable stream (the TCP adapter over a dialled TCP or TCP+TLS conn)
+	ProtoTLS       Protocol = 6 // TLS bootstrap: an HTTPS request on 443 upgraded and hijacked into a mesh session
 )
 
 func (p Protocol) String() string {
@@ -52,25 +44,32 @@ func (p Protocol) String() string {
 		return "grpc"
 	case ProtoTCP:
 		return "tcp"
+	case ProtoTLS:
+		return "tls"
 	default:
 		return "unknown"
 	}
 }
 
-// ParseProtocol converts a string name to a Protocol enum value.
-// Recognises both the "vl1" alias and the "noise" name.
+// ParseProtocol reads the name String writes for a protocol, the one transport
+// vocabulary every reach record, directory row and address table carries.
+// Every other spelling, an empty one included, is ProtoUnknown, which callers
+// refuse: a second name for a transport would let two records naming the same
+// path disagree on its grade, class and dial.
 func ParseProtocol(s string) Protocol {
 	switch s {
-	case "noise", "noise-udp", "vl1":
+	case "noise":
 		return ProtoNoise
 	case "quic":
 		return ProtoQUIC
-	case "ws", "websocket":
+	case "ws":
 		return ProtoWebSocket
 	case "grpc":
 		return ProtoGRPC
-	case "tcp", "tls":
+	case "tcp":
 		return ProtoTCP
+	case "tls":
+		return ProtoTLS
 	default:
 		return ProtoUnknown
 	}
@@ -112,11 +111,11 @@ func TransportCapabilitiesForProtocol(proto Protocol) TransportCapabilities {
 			MaxMTU:            65536,
 			Bidirectional:     true,
 		}
-	case ProtoWebSocket:
+	case ProtoWebSocket, ProtoTLS:
 		return TransportCapabilities{
 			NativeReliability: true,
 			NativeOrdering:    true,
-			NativeEncryption:  true, // wss://
+			NativeEncryption:  true, // wss://, or the bootstrap's https://
 			MaxMTU:            32768,
 			Bidirectional:     true,
 		}

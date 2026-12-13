@@ -97,7 +97,8 @@ func (c Capabilities) String() string {
 // consults capabilities to decide whether per-frame protection is needed
 // transmit plaintext believing the channel is authenticated and encrypted.
 // Pass secure=true only when the concrete endpoint is wss / TCP+TLS / gRPC+TLS.
-// Noise and QUIC are inherently encrypted, so `secure` is ignored for them.
+// Noise, QUIC and the TLS bootstrap (ProtoTLS, a TLS conn by construction) are
+// inherently encrypted, so `secure` is ignored for them.
 func CapabilitiesForConnection(proto Protocol, secure bool) Capabilities {
 	caps := CapabilitiesForProtocol(proto)
 	switch proto {
@@ -127,9 +128,10 @@ func CapabilitiesForProtocol(proto Protocol) Capabilities {
 			CapNativeEncryption | CapNativeMux | CapNativeOrdering |
 			CapNativeIdentity | CapCompression | CapMigration
 
-	case ProtoWebSocket, ProtoTCP:
-		// WebSocket / TCP+TLS: reliability, ordering, flow control and congestion
-		// control from TCP. Encryption from TLS. No native mux.
+	case ProtoWebSocket, ProtoTCP, ProtoTLS:
+		// WebSocket / TCP+TLS / the TLS bootstrap: reliability, ordering, flow
+		// control and congestion control from TCP. Encryption from TLS. No
+		// native mux.
 		return CapNativeReliability | CapNativeFlowControl | CapNativeCongestion |
 			CapNativeOrdering | CapNativeEncryption | CapNativeIdentity | CapCompression
 

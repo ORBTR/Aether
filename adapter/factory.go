@@ -72,8 +72,13 @@ func newSessionForProtocol(conn net.Conn, proto aether.Protocol,
 		return newTCPSession(conn, localNodeID, remoteNodeID, aether.ProtoQUIC, opts, sharedPeer), nil
 	case aether.ProtoGRPC:
 		return newGrpcSession(conn, localNodeID, remoteNodeID, opts, sharedPeer), nil
+	case aether.ProtoTLS:
+		// The TLS bootstrap's hijacked HTTPS conn is a byte stream: the TCP
+		// adapter carries it, and the session reports ProtoTLS so its path,
+		// grade and class name the bootstrap rather than another transport.
+		return newTCPSession(conn, localNodeID, remoteNodeID, aether.ProtoTLS, opts, sharedPeer), nil
 	default:
-		// TCP/TLS and any unknown protocol use the TCP adapter.
+		// TCP and any unknown protocol use the TCP adapter.
 		return newTCPSession(conn, localNodeID, remoteNodeID, aether.ProtoTCP, opts, sharedPeer), nil
 	}
 }

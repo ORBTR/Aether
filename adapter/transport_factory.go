@@ -35,16 +35,15 @@ var ErrProtocolDisabled = errors.New("aether adapter: protocol disabled (sub-con
 var ErrNilConfig = errors.New("aether adapter: nil config")
 
 // NewTransport dispatches construction to the per-protocol transport
-// constructor named by proto. proto accepts the wire-name strings
-// "noise" / "noise-udp", "quic", "ws" / "websocket", "grpc"; an empty
-// or unrecognised value yields ErrUnknownProtocol. cfg is the unified
+// constructor named by proto. proto is a name aether.Protocol's String
+// writes: "noise", "quic", "ws" or "grpc" build a transport; "tcp", "tls",
+// an empty or any other value yields ErrUnknownProtocol. cfg is the unified
 // aether.Config; a nil cfg is rejected with ErrNilConfig before any
 // sub-package is consulted.
 //
-// String dispatch goes through aether.ParseProtocol so the "vl1"
-// alias and the dual "ws"/"websocket" names route to the same
-// constructor as the typed factory below — callers picking a protocol
-// off the wire don't have to normalise names themselves.
+// String dispatch goes through aether.ParseProtocol, so a name off the
+// wire reaches the same constructor as the typed factory below and a
+// spelling ParseProtocol does not read is refused.
 //
 // All other behaviour (config-nil → ErrProtocolDisabled, defensive
 // nil-transport guard, returned interface type) matches
@@ -87,11 +86,11 @@ func NewTransport(proto string, cfg *aether.Config) (aether.Transport, error) {
 // Returned errors:
 //
 //   - ErrUnknownProtocol when proto is not one of ProtoNoise, ProtoQUIC,
-//     ProtoWebSocket, ProtoGRPC. ProtoTCP is recognised by the rest of
-//     aether but has no standalone transport package — it is provided
-//     by this adapter layer's TCP session — and is reported here as
-//     unknown to keep the factory's contract honest about what it can
-//     construct.
+//     ProtoWebSocket, ProtoGRPC. ProtoTCP and ProtoTLS are recognised by
+//     the rest of aether but have no standalone transport package — each
+//     is carried by this adapter layer's TCP session over a conn the
+//     caller made — and are reported here as unknown to keep the
+//     factory's contract honest about what it can construct.
 //   - ErrProtocolDisabled when the requested protocol's sub-config on
 //     cfg is nil. The per-package *FromConfig functions return (nil,
 //     nil) in that case; NewTransportForProtocol surfaces it as an

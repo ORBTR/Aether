@@ -189,7 +189,7 @@ func gradeQualityForProto(proto aether.Protocol) int {
 		return 100 // Grade A
 	case aether.ProtoQUIC, aether.ProtoGRPC:
 		return 60 // Grade B
-	case aether.ProtoWebSocket, aether.ProtoTCP:
+	case aether.ProtoWebSocket, aether.ProtoTCP, aether.ProtoTLS:
 		return 30 // Grade C
 	default:
 		return 10 // Unknown / fallback — never zero, so it can still

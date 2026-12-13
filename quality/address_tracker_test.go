@@ -7,11 +7,11 @@ import (
 
 func TestAddressTracker_RecordSuccessThenFailureUpdatesScore(t *testing.T) {
 	tk := NewAddressTracker()
-	tk.RecordSuccess("peerA", "noise-udp", "1.2.3.4:9000", 50*time.Millisecond)
-	tk.RecordSuccess("peerA", "noise-udp", "1.2.3.4:9000", 60*time.Millisecond)
-	tk.RecordFailure("peerA", "noise-udp", "1.2.3.4:9000")
+	tk.RecordSuccess("peerA", "noise", "1.2.3.4:9000", 50*time.Millisecond)
+	tk.RecordSuccess("peerA", "noise", "1.2.3.4:9000", 60*time.Millisecond)
+	tk.RecordFailure("peerA", "noise", "1.2.3.4:9000")
 
-	got, ok := tk.Score("peerA", "noise-udp", "1.2.3.4:9000")
+	got, ok := tk.Score("peerA", "noise", "1.2.3.4:9000")
 	if !ok {
 		t.Fatal("expected score to exist")
 	}
@@ -49,25 +49,25 @@ func TestAddressTracker_DeadAfterConsecutiveFailures(t *testing.T) {
 func TestAddressTracker_ProtoIsDead(t *testing.T) {
 	tk := NewAddressTracker()
 
-	if tk.ProtoIsDead("p", "noise-udp") {
+	if tk.ProtoIsDead("p", "noise") {
 		t.Error("empty tracker must never report a proto as dead")
 	}
 
 	for i := 0; i < 5; i++ {
-		tk.RecordFailure("p", "noise-udp", "addr1")
+		tk.RecordFailure("p", "noise", "addr1")
 	}
 	for i := 0; i < 5; i++ {
-		tk.RecordFailure("p", "noise-udp", "addr2")
+		tk.RecordFailure("p", "noise", "addr2")
 	}
-	if !tk.ProtoIsDead("p", "noise-udp") {
+	if !tk.ProtoIsDead("p", "noise") {
 		t.Error("two addresses both fully failing should mark proto dead")
 	}
 
-	tk.RecordSuccess("p", "noise-udp", "addr3", 5*time.Millisecond)
+	tk.RecordSuccess("p", "noise", "addr3", 5*time.Millisecond)
 	for i := 0; i < 4; i++ {
-		tk.RecordSuccess("p", "noise-udp", "addr3", 5*time.Millisecond)
+		tk.RecordSuccess("p", "noise", "addr3", 5*time.Millisecond)
 	}
-	if tk.ProtoIsDead("p", "noise-udp") {
+	if tk.ProtoIsDead("p", "noise") {
 		t.Error("a healthy alternate address should rescue the proto")
 	}
 }

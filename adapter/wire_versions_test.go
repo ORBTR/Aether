@@ -31,8 +31,9 @@ func newOverConnKeypair(t *testing.T) (priv, pub []byte) {
 }
 
 // byteStreamProtocols are the protocols NewSessionForProtocol builds a
-// TCPSession for: TCP, WebSocket, gRPC and the QUIC stream factory path.
-var byteStreamProtocols = []aether.Protocol{aether.ProtoTCP, aether.ProtoWebSocket, aether.ProtoGRPC, aether.ProtoQUIC}
+// TCPSession for: TCP, WebSocket, gRPC, the TLS bootstrap and the QUIC stream
+// factory path.
+var byteStreamProtocols = []aether.Protocol{aether.ProtoTCP, aether.ProtoWebSocket, aether.ProtoGRPC, aether.ProtoTLS, aether.ProtoQUIC}
 
 func optsWith(app aether.WireVersions) aether.SessionOptions {
 	o := aether.DefaultSessionOptions()

@@ -48,6 +48,7 @@ func TestTransportClassForProtocolRefusesAnUnknownProtocol(t *testing.T) {
 		ProtoWebSocket: ClassPROXY,
 		ProtoGRPC:      ClassPROXY,
 		ProtoTCP:       ClassSTREAM,
+		ProtoTLS:       ClassPROXY,
 	} {
 		got, err := TransportClassForProtocol(proto)
 		if err != nil || got != want {

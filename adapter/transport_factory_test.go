@@ -86,8 +86,8 @@ func TestNewTransport_AllProtocols(t *testing.T) {
 // errors.Is.
 func TestNewTransport_UnknownProtocol(t *testing.T) {
 	cfg := aether.DefaultConfig()
-	// ProtoUnknown (0) and ProtoTCP (5) both fall through the switch.
-	for _, proto := range []aether.Protocol{aether.ProtoUnknown, aether.ProtoTCP, 99} {
+	// ProtoUnknown (0), ProtoTCP (5) and ProtoTLS (6) fall through the switch.
+	for _, proto := range []aether.Protocol{aether.ProtoUnknown, aether.ProtoTCP, aether.ProtoTLS, 99} {
 		tr, err := NewTransportForProtocol(proto, cfg)
 		if tr != nil {
 			t.Errorf("proto=%d: expected nil transport, got %T", proto, tr)
@@ -99,9 +99,9 @@ func TestNewTransport_UnknownProtocol(t *testing.T) {
 }
 
 // TestNewTransport_StringDispatch covers the string-keyed NewTransport:
-// canonical names, the legacy "vl1" alias, the "noise-udp"/"websocket"
-// aliases, the empty-string + unknown-name unknown-protocol paths, and
-// the nil-cfg guard.
+// the names aether.Protocol's String writes, the refusal of every other
+// spelling (the empty string, an unknown name, and "vl1", "noise-udp",
+// "websocket", which name no protocol), and the nil-cfg guard.
 func TestNewTransport_StringDispatch(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -121,7 +121,7 @@ func TestNewTransport_StringDispatch(t *testing.T) {
 
 	// Construct + Close for the buildable protocols. Noise is omitted
 	// per the NetworkKeys caveat documented on NewTransportForProtocol.
-	for _, proto := range []string{"quic", "ws", "websocket", "grpc"} {
+	for _, proto := range []string{"quic", "ws", "grpc"} {
 		tr, err := NewTransport(proto, &cfg)
 		if err != nil {
 			t.Fatalf("NewTransport(%q): %v", proto, err)
@@ -134,11 +134,12 @@ func TestNewTransport_StringDispatch(t *testing.T) {
 		}
 	}
 
-	// Unknown names route to ErrUnknownProtocol. Empty + nonsense
-	// fail at aether.ParseProtocol; "tcp" parses cleanly but has no
-	// standalone transport package, so NewTransportForProtocol's
-	// default arm returns the same sentinel.
-	for _, proto := range []string{"", "carrier-pigeon", "tcp"} {
+	// Unknown names route to ErrUnknownProtocol. Empty, nonsense and
+	// the spellings no protocol writes fail at aether.ParseProtocol;
+	// "tcp" and "tls" parse cleanly but have no standalone transport
+	// package, so NewTransportForProtocol's default arm returns the same
+	// sentinel.
+	for _, proto := range []string{"", "carrier-pigeon", "vl1", "noise-udp", "websocket", "tcp", "tls"} {
 		tr, err := NewTransport(proto, &cfg)
 		if tr != nil {
 			t.Errorf("proto=%q: expected nil transport, got %T", proto, tr)

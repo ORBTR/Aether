@@ -233,7 +233,7 @@ func TestDispatchRank_OpClassWeighting(t *testing.T) {
 
 func TestTracker_BaselineRTTConverges(t *testing.T) {
 	tr := NewTracker()
-	key := Key("peer1", "noise-udp")
+	key := Key("peer1", "noise")
 	for i := 0; i < 100; i++ {
 		tr.UpdateRTT(key, 50*time.Millisecond)
 	}
@@ -266,8 +266,8 @@ func TestTracker_FailuresAccumulate(t *testing.T) {
 
 func TestTracker_ForgetPeer_DropsAllTransports(t *testing.T) {
 	tr := NewTracker()
-	keep := Key("peer-keep", "noise-udp")
-	dropUDP := Key("peer-drop", "noise-udp")
+	keep := Key("peer-keep", "noise")
+	dropUDP := Key("peer-drop", "noise")
 	dropWS := Key("peer-drop", "ws")
 
 	tr.RecordClose(keep, false)
@@ -294,7 +294,7 @@ func TestTracker_ForgetPeer_DropsAllTransports(t *testing.T) {
 
 func TestTracker_Forget_DropsSingleEntry(t *testing.T) {
 	tr := NewTracker()
-	udp := Key("peer-1", "noise-udp")
+	udp := Key("peer-1", "noise")
 	ws := Key("peer-1", "ws")
 
 	tr.RecordClose(udp, false)
@@ -313,7 +313,7 @@ func TestTracker_Forget_DropsSingleEntry(t *testing.T) {
 
 func TestTracker_DialFailures_CountAndCooldown(t *testing.T) {
 	tr := NewTracker()
-	key := Key("peer1", "noise-udp")
+	key := Key("peer1", "noise")
 
 	// Initially no suppression.
 	if suppressed, _ := tr.IsDialSuppressed(key); suppressed {
@@ -334,7 +334,7 @@ func TestTracker_DialFailures_CountAndCooldown(t *testing.T) {
 
 func TestTracker_RecordCooldown_DoesNotBumpCounter(t *testing.T) {
 	tr := NewTracker()
-	key := Key("peer1", "noise-udp")
+	key := Key("peer1", "noise")
 
 	tr.RecordCooldown(key, 100*time.Millisecond)
 	if suppressed, _ := tr.IsDialSuppressed(key); !suppressed {
@@ -347,7 +347,7 @@ func TestTracker_RecordCooldown_DoesNotBumpCounter(t *testing.T) {
 
 func TestTracker_RecordCooldown_PreservesLongerExpiry(t *testing.T) {
 	tr := NewTracker()
-	key := Key("peer1", "noise-udp")
+	key := Key("peer1", "noise")
 
 	// A real dial failure sets the long exponential cooldown (30 s for 1
 	// failure). A short stall cooldown that arrives shortly after MUST
@@ -367,7 +367,7 @@ func TestTracker_RecordCooldown_PreservesLongerExpiry(t *testing.T) {
 
 func TestTracker_RecordCooldown_ZeroIsNoOp(t *testing.T) {
 	tr := NewTracker()
-	key := Key("peer1", "noise-udp")
+	key := Key("peer1", "noise")
 
 	tr.RecordCooldown(key, 0)
 	if suppressed, _ := tr.IsDialSuppressed(key); suppressed {
@@ -377,7 +377,7 @@ func TestTracker_RecordCooldown_ZeroIsNoOp(t *testing.T) {
 
 func TestTracker_DialSuccess_ClearsState(t *testing.T) {
 	tr := NewTracker()
-	key := Key("peer1", "noise-udp")
+	key := Key("peer1", "noise")
 
 	tr.RecordDialFailure(key)
 	tr.RecordDialFailure(key)
@@ -452,7 +452,7 @@ func TestTracker_PeerReliability_AggregatesWorstTransport(t *testing.T) {
 		t.Errorf("PeerReliability of an unknown peer = %.3f, want 1.0", got)
 	}
 
-	healthy := Key("peerA", "noise-udp")
+	healthy := Key("peerA", "noise")
 	for i := 0; i < 10; i++ {
 		tr.RecordClose(healthy, true)
 	}
@@ -460,7 +460,7 @@ func TestTracker_PeerReliability_AggregatesWorstTransport(t *testing.T) {
 		t.Errorf("clean closes only: PeerReliability = %.3f, want ≥ 0.99", got)
 	}
 
-	flapping := Key("peerA", "websocket")
+	flapping := Key("peerA", "ws")
 	for i := 0; i < 8; i++ {
 		tr.RecordClose(flapping, false)
 	}

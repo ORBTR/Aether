@@ -21,11 +21,12 @@ const (
 	// frame ceiling.
 	ClassRAW TransportClass = 0
 
-	// ClassSTREAM is for byte-stream transports (TCP, TLS): a large frame
-	// ceiling.
+	// ClassSTREAM is for byte-stream transports dialled directly (TCP,
+	// TCP+TLS): a large frame ceiling.
 	ClassSTREAM TransportClass = 1
 
-	// ClassPROXY is for proxy-buffered transports (WS, gRPC): a reduced
+	// ClassPROXY is for proxy-buffered transports (WS, gRPC, and the TLS
+	// bootstrap, an HTTPS upgrade through the same 443 edge as WS): a reduced
 	// frame ceiling. How often a session on one probes is quality.Keepalive's
 	// decision from the session's own round trips, as on every class.
 	ClassPROXY TransportClass = 2
@@ -58,7 +59,7 @@ func TransportClassForProtocol(proto Protocol) (TransportClass, error) {
 	switch proto {
 	case ProtoNoise, ProtoQUIC:
 		return ClassRAW, nil
-	case ProtoWebSocket, ProtoGRPC:
+	case ProtoWebSocket, ProtoGRPC, ProtoTLS:
 		return ClassPROXY, nil
 	case ProtoTCP:
 		return ClassSTREAM, nil
