@@ -67,17 +67,12 @@ func (c *STUNClient) DetectNATBehaviour(ctx context.Context, localAddr *net.UDPA
 		return out, fmt.Errorf("stun: STUN disabled")
 	}
 	if len(c.config.Servers) < 2 {
-		// Single-server discovery — best we can do is report whether
-		// reflexive == local (Open-style direct path) or not.
+		// Single-server discovery: what one binding shows (bindingBehaviour).
 		reflex, err := c.DiscoverReflexiveAddr(ctx, localAddr)
 		if err != nil {
 			return out, err
 		}
-		if reflex.IP.Equal(localAddr.IP) {
-			out.Mapping = MappingEndpointIndependent
-			out.Filtering = FilteringEndpointIndependent
-		}
-		return out, nil
+		return reflex.NAT, nil
 	}
 
 	// Test I + Test II: same source, different destination IPs. If
@@ -92,13 +87,7 @@ func (c *STUNClient) DetectNATBehaviour(ctx context.Context, localAddr *net.UDPA
 		return out, fmt.Errorf("test II: %w", err)
 	}
 
-	if r1.IP.Equal(r2.IP) && r1.Port == r2.Port {
-		out.Mapping = MappingEndpointIndependent
-	} else if r1.IP.Equal(r2.IP) {
-		out.Mapping = MappingAddressDependent
-	} else {
-		out.Mapping = MappingAddressPortDependent
-	}
+	out.Mapping = aether.MappingFromBindings(&net.UDPAddr{IP: r1.IP, Port: r1.Port}, &net.UDPAddr{IP: r2.IP, Port: r2.Port})
 
 	// Filtering tests would need CHANGE-REQUEST attribute support which
 	// most STUN servers don't expose to public users. Without it, we

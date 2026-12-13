@@ -17,7 +17,7 @@ import (
 	"github.com/pion/stun/v3"
 )
 
-// Type definitions (aether.NATType, aether.ReflexiveAddress, aether.STUNConfig, DefaultSTUNConfig) are in parent package transport
+// Type definitions (aether.NATBehaviour, aether.ReflexiveAddress, aether.STUNConfig, DefaultSTUNConfig) are in parent package transport
 
 // STUNClient handles NAT detection and reflexive address discovery
 type STUNClient struct {
@@ -216,31 +216,24 @@ func (c *STUNClient) querySTUNServer(ctx context.Context, localAddr *net.UDPAddr
 		IP:         publicAddr.IP,
 		Port:       publicAddr.Port,
 		LocalAddr:  localAddr,
-		NATType:    c.detectNATType(localAddr, publicAddr),
+		NAT:        bindingBehaviour(localAddr, publicAddr),
 		Discovered: time.Now(),
 		TTL:        c.config.CacheTTL,
 	}, nil
 }
 
-// detectNATType performs basic NAT type detection based on address comparison
-func (c *STUNClient) detectNATType(localAddr, publicAddr *net.UDPAddr) aether.NATType {
-	if publicAddr == nil || localAddr == nil {
-		return aether.NATUnknown
+// bindingBehaviour is what one binding shows of the RFC 5780 classification.
+// A reflexive IP equal to the local one means no NAT on the path: mapping and
+// filtering are both endpoint-independent. Any other answer, or a missing
+// address, leaves both unknown: a single query reveals only this server's
+// mapping and cannot tell endpoint-independent from destination-dependent
+// mapping, so claiming either would publish a guess through
+// ReflexiveAddress.NAT; DetectNATBehaviour runs the tests that can.
+func bindingBehaviour(localAddr, publicAddr *net.UDPAddr) aether.NATBehaviour {
+	if publicAddr == nil || localAddr == nil || !publicAddr.IP.Equal(localAddr.IP) {
+		return aether.NATBehaviour{}
 	}
-	// If public IP matches local IP, we have no NAT (open/direct)
-	if publicAddr.IP.Equal(localAddr.IP) {
-		return aether.NATOpen
-	}
-
-	// A single STUN query reveals only this server's reflexive mapping — it
-	// cannot distinguish full-cone / restricted / port-restricted / symmetric
-	// behaviour. Asserting NATFullCone here would fabricate a confident and
-	// frequently-wrong classification (a symmetric NAT reported as full-cone)
-	// that reaches external peers through ReflexiveAddress.NATType
-	// (NoiseTransport.DiscoverReflexiveAddr). Return NATUnknown so a caller that
-	// needs the classification runs DetectNATBehaviour's multi-server tests
-	// instead of trusting a guess.
-	return aether.NATUnknown
+	return aether.NATBehaviour{Mapping: aether.MappingEndpointIndependent, Filtering: aether.FilteringEndpointIndependent}
 }
 
 // ClearCache removes all cached reflexive addresses

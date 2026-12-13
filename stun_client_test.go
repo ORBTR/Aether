@@ -128,3 +128,27 @@ func TestADialOnlyCompositionLinksNoSTUN(t *testing.T) {
 		t.Fatal("premise: the composition no longer reaches the Noise transport, so the check proves nothing about its seam")
 	}
 }
+
+// TestMappingFromBindings pins the one RFC 5780 mapping rule: the same
+// reflexive address from two servers is endpoint-independent, the same IP on
+// another port address-dependent, another IP address-and-port-dependent, and a
+// missing answer unknown.
+func TestMappingFromBindings(t *testing.T) {
+	a := &net.UDPAddr{IP: net.ParseIP("198.51.100.7"), Port: 4444}
+	cases := []struct {
+		name          string
+		first, second *net.UDPAddr
+		want          MappingBehaviour
+	}{
+		{"same address", a, &net.UDPAddr{IP: net.ParseIP("198.51.100.7"), Port: 4444}, MappingEndpointIndependent},
+		{"same IP, another port", a, &net.UDPAddr{IP: net.ParseIP("198.51.100.7"), Port: 5555}, MappingAddressDependent},
+		{"another IP", a, &net.UDPAddr{IP: net.ParseIP("198.51.100.8"), Port: 4444}, MappingAddressPortDependent},
+		{"one answer", a, nil, MappingUnknown},
+		{"no answer", nil, nil, MappingUnknown},
+	}
+	for _, c := range cases {
+		if got := MappingFromBindings(c.first, c.second); got != c.want {
+			t.Errorf("%s: MappingFromBindings = %s, want %s", c.name, got, c.want)
+		}
+	}
+}

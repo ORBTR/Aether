@@ -882,41 +882,6 @@ type WhoisPayload struct {
 // RendezvousPayloadSize is the fixed RENDEZVOUS payload size.
 const RendezvousPayloadSize = 28 // PeerID(8) + IP(16) + Port(2) + Mapping(1) + Filtering(1)
 
-// NATType describes the NAT behavior observed for a peer.
-type NATType uint8
-
-const (
-	NATUnknown        NATType = 0
-	NATOpen           NATType = 1
-	NATFullCone       NATType = 2
-	NATRestricted     NATType = 3
-	NATPortRestricted NATType = 4
-	NATSymmetric      NATType = 5
-	NATBlocked        NATType = 6
-)
-
-// String returns a human-readable NAT type name.
-func (n NATType) String() string {
-	switch n {
-	case NATUnknown:
-		return "unknown"
-	case NATOpen:
-		return "open"
-	case NATFullCone:
-		return "full-cone"
-	case NATRestricted:
-		return "restricted"
-	case NATPortRestricted:
-		return "port-restricted"
-	case NATSymmetric:
-		return "symmetric"
-	case NATBlocked:
-		return "blocked"
-	default:
-		return fmt.Sprintf("nat(%d)", n)
-	}
-}
-
 // RendezvousPayload is the decoded payload of a RENDEZVOUS frame.
 type RendezvousPayload struct {
 	TargetPeerID PeerID       // 8 bytes: peer to connect to

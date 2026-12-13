@@ -10,27 +10,7 @@ import (
 	"net"
 	"testing"
 	"time"
-
-	aether "github.com/ORBTR/aether"
 )
-
-func TestLegacyType_Mapping(t *testing.T) {
-	cases := []struct {
-		b    NATBehaviour
-		want aether.NATType
-	}{
-		{NATBehaviour{Mapping: MappingEndpointIndependent, Filtering: FilteringEndpointIndependent}, aether.NATFullCone},
-		{NATBehaviour{Mapping: MappingEndpointIndependent, Filtering: FilteringAddressDependent}, aether.NATRestricted},
-		{NATBehaviour{Mapping: MappingEndpointIndependent, Filtering: FilteringAddressPortDependent}, aether.NATPortRestricted},
-		{NATBehaviour{Mapping: MappingAddressDependent, Filtering: FilteringAddressDependent}, aether.NATSymmetric},
-		{NATBehaviour{Mapping: MappingAddressPortDependent, Filtering: FilteringAddressPortDependent}, aether.NATSymmetric},
-	}
-	for _, c := range cases {
-		if got := c.b.LegacyType(); got != c.want {
-			t.Errorf("%v.LegacyType() = %v, want %v", c.b, got, c.want)
-		}
-	}
-}
 
 func TestChooseMethod(t *testing.T) {
 	eim := NATBehaviour{Mapping: MappingEndpointIndependent, Filtering: FilteringAddressDependent}

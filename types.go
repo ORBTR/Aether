@@ -381,19 +381,20 @@ type IncomingSession struct {
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// STUN/NAT Types (NATType defined in frame.go as uint8 wire format)
+// STUN/NAT Types (NATBehaviour, the RFC 5780 classification, is in stun_client.go)
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-// NATType constants are defined in frame.go as uint8 wire format.
-// Use NATUnknown, NATOpen, NATFullCone, NATRestricted, NATPortRestricted,
-// NATSymmetric, NATBlocked directly. String representation via NATType.String().
-
-// ReflexiveAddress represents a public IP:port mapping discovered via STUN
+// ReflexiveAddress represents a public IP:port mapping discovered via STUN.
+//
+// NAT is what one binding can show of the RFC 5780 classification: when the
+// reflexive address is the local one there is no NAT on the path, so mapping and
+// filtering are both endpoint-independent; otherwise both stay unknown, and a
+// caller that needs them runs DetectNATBehaviour's tests against two servers.
 type ReflexiveAddress struct {
 	IP         net.IP        // Public IP visible to STUN server
 	Port       int           // Public port visible to STUN server
 	LocalAddr  *net.UDPAddr  // Local bind address used
-	NATType    NATType       // Detected NAT type
+	NAT        NATBehaviour  // What this binding shows of the NAT's mapping and filtering
 	Discovered time.Time     // When this mapping was discovered
 	TTL        time.Duration // How long this mapping is expected to be valid
 }

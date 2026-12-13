@@ -142,30 +142,24 @@ type NATBehaviour struct {
 	Filtering FilteringBehaviour
 }
 
-// LegacyType maps the RFC 5780 classification to the single-valued
-// NATType enum (Open/FullCone/Restricted/PortRestricted/Symmetric)
-// that ReflexiveAddress.NATType carries and the STUN detector reports, for
-// consumers that key on that one value rather than the mapping/filtering
-// pair. Uses the matrix:
-//
-//	               | EIF              | ADF              | APDF
-//	---------------|------------------|------------------|--------------------
-//	EIM            | NATFullCone      | NATRestricted    | NATPortRestricted
-//	ADM            | NATSymmetric     | NATSymmetric     | NATSymmetric
-//	APDM           | NATSymmetric     | NATSymmetric     | NATSymmetric
-func (b NATBehaviour) LegacyType() NATType {
-	if b.Mapping != MappingEndpointIndependent {
-		return NATSymmetric
+// MappingFromBindings classifies the NAT's RFC 5780 mapping from the reflexive
+// addresses two bindings sent from the same local port received from two
+// different servers: the same address for both is endpoint-independent; the
+// same IP on another port is address-dependent; another IP is
+// address-and-port-dependent. A missing answer leaves the mapping unknown. The
+// nat package's DetectNATBehaviour and reach's STUN discoverer both classify
+// through it, so the estate has one mapping rule.
+func MappingFromBindings(first, second *net.UDPAddr) MappingBehaviour {
+	switch {
+	case first == nil || second == nil:
+		return MappingUnknown
+	case first.IP.Equal(second.IP) && first.Port == second.Port:
+		return MappingEndpointIndependent
+	case first.IP.Equal(second.IP):
+		return MappingAddressDependent
+	default:
+		return MappingAddressPortDependent
 	}
-	switch b.Filtering {
-	case FilteringEndpointIndependent:
-		return NATFullCone
-	case FilteringAddressDependent:
-		return NATRestricted
-	case FilteringAddressPortDependent:
-		return NATPortRestricted
-	}
-	return NATUnknown
 }
 
 // String returns a compact human-readable description.
