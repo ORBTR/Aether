@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/ORBTR/Aether/compare/v0.4.0...v0.5.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* ParseProtocol no longer reads "vl1" or "noise-udp" as ProtoNoise, "websocket" as ProtoWebSocket or "tls" as ProtoTCP, and the ProtocolVL1, ProtocolQUIC, ProtocolWS, ProtocolGRPC and ProtocolTCP second names are gone; NewTransport refuses the same spellings.
+
+### Features
+
+* ProtoTLS names the TLS bootstrap, and ParseProtocol reads only the names String writes ([2cf5c95](https://github.com/ORBTR/Aether/commit/2cf5c9578df143a77f5bd05fcdbf6ef2303f5acc))
+
 ## [0.4.0](https://github.com/ORBTR/Aether/compare/v0.3.0...v0.4.0) (2026-12-13)
 
 
