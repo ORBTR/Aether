@@ -16,15 +16,57 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
+// sessionConn is what a QuicSession uses of its QUIC connection: a *quic.Conn
+// through nativeConn, or a stand-in a test hands newQuicSession. quic-go's Conn
+// and streams are concrete types, so this interface is the seam Send and
+// Receive are written against.
+type sessionConn interface {
+	OpenUniStreamSync(ctx context.Context) (io.WriteCloser, error)
+	AcceptUniStream(ctx context.Context) (io.Reader, error)
+	CloseWithError(code quic.ApplicationErrorCode, message string) error
+	RemoteAddr() net.Addr
+}
+
+// nativeConn presents a *quic.Conn as a sessionConn. Each stream method returns
+// a nil interface with its error, never an interface holding a nil pointer.
+type nativeConn struct{ c *quic.Conn }
+
+func (n nativeConn) OpenUniStreamSync(ctx context.Context) (io.WriteCloser, error) {
+	st, err := n.c.OpenUniStreamSync(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func (n nativeConn) AcceptUniStream(ctx context.Context) (io.Reader, error) {
+	st, err := n.c.AcceptUniStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func (n nativeConn) CloseWithError(code quic.ApplicationErrorCode, message string) error {
+	return n.c.CloseWithError(code, message)
+}
+
+func (n nativeConn) RemoteAddr() net.Addr { return n.c.RemoteAddr() }
+
 // QuicSession implements aether.Session for QUIC.
 type QuicSession struct {
 	localNode  aether.NodeID
 	remoteNode aether.NodeID
-	conn       quic.Connection
+	conn       sessionConn
 }
 
 // NewQuicSession creates a new QUIC session.
-func NewQuicSession(localNode, remoteNode aether.NodeID, conn quic.Connection) *QuicSession {
+func NewQuicSession(localNode, remoteNode aether.NodeID, conn *quic.Conn) *QuicSession {
+	return newQuicSession(localNode, remoteNode, nativeConn{c: conn})
+}
+
+// newQuicSession is NewQuicSession over any sessionConn.
+func newQuicSession(localNode, remoteNode aether.NodeID, conn sessionConn) *QuicSession {
 	return &QuicSession{
 		localNode:  localNode,
 		remoteNode: remoteNode,

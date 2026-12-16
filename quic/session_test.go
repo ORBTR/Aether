@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"strings"
 	"testing"
 
@@ -17,28 +18,24 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
-// fakeUniStream is a minimal quic.ReceiveStream whose Read is backed by an
-// in-memory buffer. It embeds the quic.ReceiveStream interface so the unused
-// methods (StreamID, CancelRead, SetReadDeadline) are satisfied at compile time
-// without being exercised — QuicSession.Receive only ever calls Read.
+// fakeUniStream is the peer-opened unidirectional stream a fakeQuicConn hands
+// out: its Read is backed by an in-memory buffer, the only method
+// QuicSession.Receive calls on it.
 type fakeUniStream struct {
-	quic.ReceiveStream
 	r *bytes.Reader
 }
 
 func (f *fakeUniStream) Read(p []byte) (int, error) { return f.r.Read(p) }
 
-// fakeQuicConn is a minimal quic.Connection that hands out a single peer-opened
-// unidirectional stream. It embeds the quic.Connection interface so the rest of
-// the (large) method set is satisfied at compile time; only AcceptUniStream is
-// overridden because that is the sole method QuicSession.Receive calls.
+// fakeQuicConn is a sessionConn that hands out a single peer-opened
+// unidirectional stream to AcceptUniStream, the method QuicSession.Receive
+// calls; the others refuse.
 type fakeQuicConn struct {
-	quic.Connection
-	stream   quic.ReceiveStream
+	stream   io.Reader
 	accepted bool
 }
 
-func (f *fakeQuicConn) AcceptUniStream(ctx context.Context) (quic.ReceiveStream, error) {
+func (f *fakeQuicConn) AcceptUniStream(ctx context.Context) (io.Reader, error) {
 	if f.accepted {
 		return nil, io.EOF
 	}
@@ -46,11 +43,21 @@ func (f *fakeQuicConn) AcceptUniStream(ctx context.Context) (quic.ReceiveStream,
 	return f.stream, nil
 }
 
+func (f *fakeQuicConn) OpenUniStreamSync(context.Context) (io.WriteCloser, error) {
+	return nil, io.ErrClosedPipe
+}
+
+func (f *fakeQuicConn) CloseWithError(quic.ApplicationErrorCode, string) error { return nil }
+
+func (f *fakeQuicConn) RemoteAddr() net.Addr { return nil }
+
+var _ sessionConn = (*fakeQuicConn)(nil)
+
 // newFakeSession builds a QuicSession whose next accepted uni-stream yields the
 // given raw bytes, so Receive can be exercised without a live QUIC handshake.
 func newFakeSession(payload []byte) *QuicSession {
 	conn := &fakeQuicConn{stream: &fakeUniStream{r: bytes.NewReader(payload)}}
-	return NewQuicSession(aether.NodeID("local"), aether.NodeID("remote"), conn)
+	return newQuicSession(aether.NodeID("local"), aether.NodeID("remote"), conn)
 }
 
 // TestQuicSessionReceiveRejectsOversizedPayload verifies the AE-M-15 guard:

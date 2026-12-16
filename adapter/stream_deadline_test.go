@@ -63,7 +63,7 @@ func quicLoopback(t *testing.T) (client, server *QUICSession) {
 
 // quicLoopbackConns returns both ends of one real loopback QUIC connection, for a
 // test that builds its own QUICSession on either end.
-func quicLoopbackConns(t *testing.T) (cc, sc quic.Connection) {
+func quicLoopbackConns(t *testing.T) (cc, sc *quic.Conn) {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -102,7 +102,7 @@ func quicLoopbackConns(t *testing.T) (cc, sc quic.Connection) {
 // quicLoopbackPair listens on a fresh loopback port, dials it once and
 // returns both ends of the connection. The listener closes with the test
 // when the pair is returned, and at once when the dial or accept fails.
-func quicLoopbackPair(t *testing.T, tlsConf *tls.Config) (dialed, accepted quic.Connection, err error) {
+func quicLoopbackPair(t *testing.T, tlsConf *tls.Config) (dialed, accepted *quic.Conn, err error) {
 	t.Helper()
 	ln, err := quic.ListenAddr("127.0.0.1:0", tlsConf, &quic.Config{
 		InitialStreamReceiveWindow:     16 << 10,
@@ -116,7 +116,7 @@ func quicLoopbackPair(t *testing.T, tlsConf *tls.Config) (dialed, accepted quic.
 	ctx, cancel := context.WithTimeout(context.Background(), streamHangBound)
 	defer cancel()
 	type acceptResult struct {
-		conn quic.Connection
+		conn *quic.Conn
 		err  error
 	}
 	acceptCh := make(chan acceptResult, 1)

@@ -21,6 +21,85 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
+// quicConn is what a QUICSession uses of its QUIC connection: a *quic.Conn
+// through nativeQuicConn, or a stand-in a test hands newQuicSession. quic-go's
+// Conn and Stream are concrete types, so these interfaces are the seam the
+// session's stream handling is written against.
+type quicConn interface {
+	AcceptStream(ctx context.Context) (quicBidiStream, error)
+	OpenStreamSync(ctx context.Context) (quicBidiStream, error)
+	AcceptUniStream(ctx context.Context) (quicReceiveStream, error)
+	OpenUniStreamSync(ctx context.Context) (quicSendStream, error)
+	CloseWithError(code quic.ApplicationErrorCode, message string) error
+	Context() context.Context
+}
+
+// quicBidiStream is what a quicStream uses of its QUIC bidirectional stream;
+// *quic.Stream implements it.
+type quicBidiStream interface {
+	io.ReadWriteCloser
+	CancelRead(code quic.StreamErrorCode)
+	CancelWrite(code quic.StreamErrorCode)
+	SetReadDeadline(t time.Time) error
+	SetWriteDeadline(t time.Time) error
+}
+
+// quicReceiveStream is what the preface and probe readers use of a peer's
+// unidirectional stream; *quic.ReceiveStream implements it.
+type quicReceiveStream interface {
+	io.Reader
+	CancelRead(code quic.StreamErrorCode)
+}
+
+// quicSendStream is what the preface and probe writers use of this side's
+// unidirectional stream; *quic.SendStream implements it.
+type quicSendStream interface {
+	io.WriteCloser
+	SetWriteDeadline(t time.Time) error
+}
+
+// nativeQuicConn presents a *quic.Conn as a quicConn. Each method returns a nil
+// interface with its error, never an interface holding a nil stream pointer.
+type nativeQuicConn struct{ c *quic.Conn }
+
+func (n nativeQuicConn) AcceptStream(ctx context.Context) (quicBidiStream, error) {
+	st, err := n.c.AcceptStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func (n nativeQuicConn) OpenStreamSync(ctx context.Context) (quicBidiStream, error) {
+	st, err := n.c.OpenStreamSync(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func (n nativeQuicConn) AcceptUniStream(ctx context.Context) (quicReceiveStream, error) {
+	st, err := n.c.AcceptUniStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func (n nativeQuicConn) OpenUniStreamSync(ctx context.Context) (quicSendStream, error) {
+	st, err := n.c.OpenUniStreamSync(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func (n nativeQuicConn) CloseWithError(code quic.ApplicationErrorCode, message string) error {
+	return n.c.CloseWithError(code, message)
+}
+
+func (n nativeQuicConn) Context() context.Context { return n.c.Context() }
+
 // QUICSession implements Session over a QUIC connection.
 // QUIC provides native streams, reliability, flow control, congestion control,
 // and encryption. The adapter is the SIMPLEST — it maps Aether stream operations
@@ -37,7 +116,7 @@ type QUICSession struct {
 	// goroutines (read loop, accept loop, caller-driven Close).
 	*aether.BaseSession
 
-	conn    quic.Connection
+	conn    quicConn
 	streams map[uint64]*quicStream
 	// acceptor owns per-StreamID accept dispatch — pinned waiters,
 	// per-ID backlog, and the FIFO that AcceptStream drains. Shared
@@ -62,7 +141,7 @@ type QUICSession struct {
 	// PONG it writes. probeMu holds one frame's write whole, since Ping's goroutine
 	// and serveProbes' answer share the stream.
 	probeMu  sync.Mutex
-	probeOut quic.SendStream
+	probeOut quicSendStream
 }
 
 // quicWireRefusalCode is the QUIC application error a session closes with when its
@@ -74,7 +153,7 @@ const quicWireRefusalCode quic.ApplicationErrorCode = 0x57
 // quicStream wraps a native QUIC bidirectional stream as an Aether Stream.
 type quicStream struct {
 	streamID   uint64
-	quicStream quic.Stream
+	quicStream quicBidiStream
 	config     aether.StreamConfig
 	state      *aether.StreamStateMachine
 	session    *QUICSession
@@ -87,7 +166,12 @@ type quicStream struct {
 // NewQuicSession creates an Aether session over a QUIC connection and starts the
 // wire version exchange. app is what an application adds to aether's own entries in
 // the set it offers (aether.LocalWireVersions).
-func NewQuicSession(conn quic.Connection, localNodeID, remoteNodeID aether.NodeID, app ...aether.WireVersion) *QUICSession {
+func NewQuicSession(conn *quic.Conn, localNodeID, remoteNodeID aether.NodeID, app ...aether.WireVersion) *QUICSession {
+	return newQuicSession(nativeQuicConn{c: conn}, localNodeID, remoteNodeID, app...)
+}
+
+// newQuicSession is NewQuicSession over any quicConn.
+func newQuicSession(conn quicConn, localNodeID, remoteNodeID aether.NodeID, app ...aether.WireVersion) *QUICSession {
 	base := aether.NewBaseSession(localNodeID, remoteNodeID, aether.ProtoQUIC)
 	base.SetHealthMonitor(health.NewMonitor(0.2))
 	s := &QUICSession{

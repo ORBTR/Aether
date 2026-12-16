@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
-	"net"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -29,12 +28,12 @@ import (
 // stream's close evict the survivor's slot. The fix refuses the duplicate
 // transport stream (CancelRead+CancelWrite) and keeps the first mapping.
 //
-// These tests drive the REAL acceptLoop through a fake quic.Connection that
+// These tests drive the REAL acceptLoop through a stand-in quicConn that
 // hands out fake streams presenting chosen header StreamIDs, then asserts on
 // the resulting streams map / metrics / refusal. Symbol names are AE-P-06
 // unique to avoid collisions with other agents' tests in package adapter.
 
-// aep06Stream is a fake quic.Stream that serves a fixed 18-byte aether stream
+// aep06Stream is a stand-in quicBidiStream that serves a fixed 18-byte aether stream
 // header ([StreamID:8][OpenPayload:10]) on Read and records whether acceptLoop
 // refused it via CancelRead/CancelWrite. Write/Close are no-ops.
 type aep06Stream struct {
@@ -65,16 +64,16 @@ func (f *aep06Stream) SetReadDeadline(time.Time) error  { return nil }
 func (f *aep06Stream) SetWriteDeadline(time.Time) error { return nil }
 func (f *aep06Stream) SetDeadline(time.Time) error      { return nil }
 
-var _ quic.Stream = (*aep06Stream)(nil)
+var _ quicBidiStream = (*aep06Stream)(nil)
 
-// aep06Conn is a fake quic.Connection whose AcceptStream drains a fixed queue
+// aep06Conn is a quicConn whose AcceptStream drains a fixed queue
 // of fake streams and then closes `done` and returns io.EOF (terminating
 // acceptLoop). Because acceptLoop is a single sequential goroutine, by the
 // time the terminating AcceptStream fires, every prior stream's map insert /
 // refusal is fully complete — so `<-done` is a clean synchronization point.
 type aep06Conn struct {
 	mu       sync.Mutex
-	queue    []quic.Stream
+	queue    []quicBidiStream
 	idx      int
 	done     chan struct{}
 	doneOnce sync.Once
@@ -82,7 +81,7 @@ type aep06Conn struct {
 	peerOffer aether.WireVersions
 }
 
-func (c *aep06Conn) AcceptStream(context.Context) (quic.Stream, error) {
+func (c *aep06Conn) AcceptStream(context.Context) (quicBidiStream, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.idx < len(c.queue) {
@@ -96,7 +95,7 @@ func (c *aep06Conn) AcceptStream(context.Context) (quic.Stream, error) {
 
 // AcceptUniStream hands the session the peer's wire version preface, the first thing
 // QUICSession reads, so acceptLoop goes on to the fake streams.
-func (c *aep06Conn) AcceptUniStream(context.Context) (quic.ReceiveStream, error) {
+func (c *aep06Conn) AcceptUniStream(context.Context) (quicReceiveStream, error) {
 	var preface bytes.Buffer
 	offer := c.peerOffer
 	if offer == nil {
@@ -107,21 +106,14 @@ func (c *aep06Conn) AcceptUniStream(context.Context) (quic.ReceiveStream, error)
 	}
 	return &aep06Stream{readBuf: bytes.NewReader(preface.Bytes())}, nil
 }
-func (c *aep06Conn) OpenStream() (quic.Stream, error)                    { return nil, io.EOF }
-func (c *aep06Conn) OpenStreamSync(context.Context) (quic.Stream, error) { return nil, io.EOF }
-func (c *aep06Conn) OpenUniStream() (quic.SendStream, error)             { return nil, io.EOF }
-func (c *aep06Conn) OpenUniStreamSync(context.Context) (quic.SendStream, error) {
+func (c *aep06Conn) OpenStreamSync(context.Context) (quicBidiStream, error) { return nil, io.EOF }
+func (c *aep06Conn) OpenUniStreamSync(context.Context) (quicSendStream, error) {
 	return &aep06Stream{readBuf: bytes.NewReader(nil)}, nil
 }
-func (c *aep06Conn) LocalAddr() net.Addr                                    { return nil }
-func (c *aep06Conn) RemoteAddr() net.Addr                                   { return nil }
 func (c *aep06Conn) CloseWithError(quic.ApplicationErrorCode, string) error { return nil }
 func (c *aep06Conn) Context() context.Context                               { return context.Background() }
-func (c *aep06Conn) ConnectionState() quic.ConnectionState                  { return quic.ConnectionState{} }
-func (c *aep06Conn) SendDatagram([]byte) error                              { return nil }
-func (c *aep06Conn) ReceiveDatagram(context.Context) ([]byte, error)        { return nil, io.EOF }
 
-var _ quic.Connection = (*aep06Conn)(nil)
+var _ quicConn = (*aep06Conn)(nil)
 
 // runAEP06AcceptLoop stands up a real QUICSession over a fake conn seeded with
 // one fake stream per id (in order), waits for acceptLoop to drain the queue,
@@ -129,14 +121,14 @@ var _ quic.Connection = (*aep06Conn)(nil)
 func runAEP06AcceptLoop(t *testing.T, ids ...uint64) (*QUICSession, []*aep06Stream) {
 	t.Helper()
 	streams := make([]*aep06Stream, len(ids))
-	q := make([]quic.Stream, len(ids))
+	q := make([]quicBidiStream, len(ids))
 	for i, id := range ids {
 		s := newAEP06Stream(id)
 		streams[i] = s
 		q[i] = s
 	}
 	conn := &aep06Conn{queue: q, done: make(chan struct{})}
-	sess := NewQuicSession(conn, aether.NodeID("aep06-local"), aether.NodeID("aep06-remote"))
+	sess := newQuicSession(conn, aether.NodeID("aep06-local"), aether.NodeID("aep06-remote"))
 	select {
 	case <-conn.done:
 	case <-time.After(2 * time.Second):

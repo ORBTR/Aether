@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/ORBTR/aether"
-	"github.com/quic-go/quic-go"
 )
 
 // TestQUICSession_ExchangesTheWireVersionPreface: two QUICSessions choose one set
@@ -93,9 +92,9 @@ func TestQUICSession_RefusesAPeerWithNoCommonVersion(t *testing.T) {
 // TestQUICSession_ARefusedSessionReadsNoStreamHeader: a session whose exchange refused
 // its peer accepts no stream, even on a connection that goes on offering them.
 func TestQUICSession_ARefusedSessionReadsNoStreamHeader(t *testing.T) {
-	conn := &aep06Conn{queue: []quic.Stream{newAEP06Stream(10)}, done: make(chan struct{}),
+	conn := &aep06Conn{queue: []quicBidiStream{newAEP06Stream(10)}, done: make(chan struct{}),
 		peerOffer: aether.WireVersions{{Name: aether.WireVersionFrame, Versions: []uint16{aether.WireVersionFrameCurrent - 1}, Required: true}}}
-	sess := NewQuicSession(conn, aether.NodeID("aep06-local"), aether.NodeID("aep06-remote"))
+	sess := newQuicSession(conn, aether.NodeID("aep06-local"), aether.NodeID("aep06-remote"))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := sess.OpenStream(ctx, aether.StreamConfig{StreamID: 11}); !errors.Is(err, aether.ErrWireVersionMismatch) {

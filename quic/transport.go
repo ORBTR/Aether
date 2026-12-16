@@ -161,7 +161,7 @@ func (t *QuicTransport) Dial(ctx context.Context, target aether.Target) (aether.
 
 	quicCfg := t.connectionConfig()
 
-	var conn quic.Connection
+	var conn *quic.Conn
 	var err error
 	if t.packetConn != nil {
 		// Use shared packet conn (UDP port multiplexing with Noise).
@@ -248,7 +248,7 @@ type QuicListener struct {
 
 // Accept waits for the next incoming session.
 func (l *QuicListener) Accept(ctx context.Context) (aether.Connection, error) {
-	var conn quic.Connection
+	var conn *quic.Conn
 	var err error
 	if l.early && l.earlyListener != nil {
 		conn, err = l.earlyListener.Accept(ctx)

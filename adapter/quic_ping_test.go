@@ -18,7 +18,7 @@ import (
 
 // quicPrefaceOnly is a QUIC peer that writes the wire-versions preface and nothing
 // else: the session on cc sees the exchange end, and no PONG ever comes back.
-func quicPrefaceOnly(t *testing.T, sc quic.Connection) {
+func quicPrefaceOnly(t *testing.T, sc *quic.Conn) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

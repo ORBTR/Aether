@@ -53,7 +53,7 @@ func (f *fakeAEH01Stream) SetReadDeadline(time.Time) error  { return nil }
 func (f *fakeAEH01Stream) SetWriteDeadline(time.Time) error { return nil }
 func (f *fakeAEH01Stream) SetDeadline(time.Time) error      { return nil }
 
-var _ quic.Stream = (*fakeAEH01Stream)(nil)
+var _ quicBidiStream = (*fakeAEH01Stream)(nil)
 
 // newAEH01Session builds a QUICSession with just enough wiring for the
 // eviction paths (streams map + mutex + health monitor for Metrics). It
@@ -73,7 +73,7 @@ func newAEH01Session(t *testing.T) *QUICSession {
 
 // registerAEH01Stream mirrors how OpenStream/acceptLoop populate the map:
 // a fresh state machine transitioned to OPEN, then inserted under mu.
-func registerAEH01Stream(sess *QUICSession, id uint64, qs quic.Stream) *quicStream {
+func registerAEH01Stream(sess *QUICSession, id uint64, qs quicBidiStream) *quicStream {
 	st := &quicStream{
 		streamID:   id,
 		quicStream: qs,
