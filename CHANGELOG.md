@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/ORBTR/Aether/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* aether requires quic-go v0.59.1, gobwas/ws v1.5.0 and pion/dtls v3.1.14, the releases with the fixes for their known vulnerabilities, and NewQuicSession takes the *quic.Conn quic-go now returns
+
+### Bug Fixes
+
+* aether requires quic-go v0.59.1, gobwas/ws v1.5.0 and pion/dtls v3.1.14, the releases with the fixes for their known vulnerabilities, and NewQuicSession takes the *quic.Conn quic-go now returns ([9b2bc59](https://github.com/ORBTR/Aether/commit/9b2bc59fe952b7a26d8caecff99fbdda6689b326))
+
 ## [0.5.0](https://github.com/ORBTR/Aether/compare/v0.4.0...v0.5.0) (2026-12-15)
 
 
